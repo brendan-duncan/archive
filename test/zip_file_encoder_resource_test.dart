@@ -52,6 +52,49 @@ void main() {
     }
   });
 
+  for (final sync in [false, true]) {
+    final method = sync ? 'addDirectorySync' : 'addDirectory';
+    test('$method preserves empty named directories', () async {
+      final temp = Directory.systemTemp.createTempSync('archive-zip-empty-');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final source = Directory(p.join(temp.path, 'empty'))..createSync();
+      final output = File(p.join(temp.path, 'out.zip'));
+
+      Future<Archive> encode(
+          {bool includeDirName = true, ZipFileProgress? filter}) async {
+        final encoder = ZipFileEncoder()..create(output.path);
+        try {
+          if (sync) {
+            encoder.addDirectorySync(source,
+                includeDirName: includeDirName, filter: filter);
+          } else {
+            await encoder.addDirectory(source,
+                includeDirName: includeDirName, filter: filter);
+          }
+        } finally {
+          await encoder.close();
+        }
+        return ZipDecoder().decodeBytes(output.readAsBytesSync(), verify: true);
+      }
+
+      final entry = (await encode()).single;
+      expect(entry.name, 'empty/');
+      expect(entry.isDirectory, isTrue);
+      expect(await encode(includeDirName: false), isEmpty);
+      expect(
+          await encode(filter: (entity, progress) {
+            expect(entity.path, source.path);
+            expect(progress, 1.0);
+            return ZipFileOperation.skip;
+          }),
+          isEmpty);
+
+      File(p.join(source.path, 'file')).createSync();
+      expect(await encode(filter: (_, __) => ZipFileOperation.skip), isEmpty);
+      expect((await encode()).single.name, 'empty/file');
+    });
+  }
+
   test('async directory encoding preserves progress, filtering and contents',
       () async {
     final dir = Directory.systemTemp.createTempSync('archive-zip-dir-');
