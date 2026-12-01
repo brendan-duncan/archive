@@ -125,7 +125,8 @@ class ZipFileEncoder {
     _encoder.startEncode(_output, level: level, modified: modified);
   }
 
-  /// Adds the files under [dir] to the zip
+  /// Adds the files under [dir] to the zip. An empty directory is stored
+  /// when [includeDirName] is true.
   void addDirectorySync(Directory dir,
       {bool includeDirName = true,
       int? level,
@@ -134,6 +135,9 @@ class ZipFileEncoder {
       ZipFileProgress? filter}) {
     final dirName = path.basename(dir.path);
     final files = dir.listSync(recursive: true, followLinks: followLinks);
+    if (files.isEmpty && includeDirName) {
+      _addEmptyRoot(dir, filter);
+    }
     final amount = files.length;
     var current = 0;
     for (final file in files) {
@@ -152,11 +156,7 @@ class ZipFileEncoder {
         filename = path.posix.fromUri(path.toUri(filename));
         filename = includeDirName ? '$dirName/$filename' : filename;
 
-        final af = ArchiveFile.directory(filename);
-        final stat = file.statSync();
-        af.mode = stat.mode;
-        af.lastModTime = stat.modified.millisecondsSinceEpoch ~/ 1000;
-        _encoder.add(af);
+        _addDirectoryEntry(file, filename);
       } else if (file is File) {
         final dirName = path.basename(dir.path);
         var relPath = path.relative(file.path, from: dir.path);
@@ -171,7 +171,7 @@ class ZipFileEncoder {
     }
   }
 
-  /// Adds the files under [dir] to the zip asynchronously
+  /// Asynchronous version of [addDirectorySync].
   Future<void> addDirectory(Directory dir,
       {bool includeDirName = true,
       int? level,
@@ -191,7 +191,8 @@ class ZipFileEncoder {
     }
     var current = 0;
     await for (final file in files) {
-      final progress = amount == 0 ? 0.0 : ++current / amount;
+      current++;
+      final progress = amount == 0 ? 0.0 : current / amount;
       if (filter != null) {
         final operation = filter(file, progress);
         if (operation == ZipFileOperation.cancel) {
@@ -205,11 +206,7 @@ class ZipFileEncoder {
         var filename = path.relative(file.path, from: dir.path);
         filename = path.posix.fromUri(path.toUri(filename));
         filename = includeDirName ? '$dirName/$filename' : filename;
-        final af = ArchiveFile.directory(filename);
-        final stat = file.statSync();
-        af.mode = stat.mode;
-        af.lastModTime = stat.modified.millisecondsSinceEpoch ~/ 1000;
-        _encoder.add(af);
+        _addDirectoryEntry(file, filename);
       } else if (file is File) {
         final dirName = path.basename(dir.path);
         var relPath = path.relative(file.path, from: dir.path);
@@ -222,6 +219,26 @@ class ZipFileEncoder {
         onProgress?.call(progress);
       }
     }
+    if (current == 0 && includeDirName) {
+      _addEmptyRoot(dir, filter);
+    }
+  }
+
+  void _addEmptyRoot(Directory dir, ZipFileProgress? filter) {
+    final name = path.basename(path.normalize(dir.absolute.path));
+    if (path.isAbsolute(name) ||
+        (filter != null && filter(dir, 1.0) != ZipFileOperation.include)) {
+      return;
+    }
+    _addDirectoryEntry(dir, name);
+  }
+
+  void _addDirectoryEntry(Directory dir, String name) {
+    final entry = ArchiveFile.directory(name);
+    final stat = dir.statSync();
+    entry.mode = stat.mode;
+    entry.lastModTime = stat.modified.millisecondsSinceEpoch ~/ 1000;
+    _encoder.add(entry);
   }
 
   void addFileSync(File file, [String? filename, int? level]) {
