@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide skip;
 
 // The contract every chunked codec inherits, checked through both of the sinks
 // that use it. What a codec does with the bytes is its own business; what it
