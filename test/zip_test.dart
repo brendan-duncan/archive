@@ -212,6 +212,36 @@ final zipTests = <dynamic>[
 
 void main() async {
   group('zip', () {
+    test('decode comments on an empty archive', () {
+      final decoder = ZipDecoder();
+      final bytes = ZipEncoder().encodeBytes(Archive()..comment = 'Архив');
+      final archive = decoder.decodeBytes(bytes, verify: true);
+      expect(decoder.directory.zipFileComment.codeUnits, utf8.encode('Архив'));
+      expect(archive.comment, 'Архив');
+    });
+
+    test('decode comments on files and directories before the callback', () {
+      final bytes = ZipEncoder().encodeBytes(Archive()
+        ..add(ArchiveFile.directory('dir/')..comment = 'Папка')
+        ..add(ArchiveFile.string('dir/a.txt', 'a')..comment = 'File')
+        ..add(ArchiveFile.string('b.txt', 'b')));
+      final seen = <String?>[];
+      final archive = ZipDecoder()
+          .decodeBytes(bytes, callback: (entry) => seen.add(entry.comment));
+      expect(archive.comment, isNull);
+      expect(archive.map((entry) => entry.comment), ['Папка', 'File', null]);
+      expect(seen, ['Папка', 'File', null]);
+    });
+
+    test('decode comments with non-UTF-8 bytes', () {
+      final bytes = ZipEncoder(filenameEncoding: latin1).encodeBytes(Archive()
+        ..comment = 'café'
+        ..add(ArchiveFile.string('a.txt', 'a')..comment = 'été'));
+      final archive = ZipDecoder().decodeBytes(bytes);
+      expect(archive.comment, 'café');
+      expect(archive.first.comment, 'été');
+    });
+
     test('EOCD may span two reverse-search chunks', testOn: 'vm', () {
       final dir = Directory.systemTemp.createTempSync('archive-comment-');
       addTearDown(() => dir.deleteSync(recursive: true));
