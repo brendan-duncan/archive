@@ -102,6 +102,17 @@ class ZipDecoder {
       throw ArchiveException('zip: end of central directory not found');
     }
 
+    final comment = directory.zipFileComment;
+    if (comment.isNotEmpty) {
+      // ZipDirectory keeps the raw bytes. As for file comments, prefer UTF-8
+      // and keep the original code units if the bytes aren't valid UTF-8.
+      try {
+        archive.comment = utf8.decode(comment.codeUnits);
+      } on FormatException {
+        archive.comment = comment;
+      }
+    }
+
     for (final zfh in directory.fileHeaders) {
       final zf = zfh.file!;
 
@@ -126,6 +137,9 @@ class ZipDecoder {
           ? ArchiveFile.directory(filename)
           : ArchiveFile.file(filename, zf.uncompressedSize, zf);
       entry.compression = zf.compressionMethod;
+      if (zfh.fileComment.isNotEmpty) {
+        entry.comment = zfh.fileComment;
+      }
 
       archive.add(entry);
 
