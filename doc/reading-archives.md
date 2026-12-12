@@ -12,7 +12,7 @@ Useful `ArchiveFile` members when reading:
 
 | Member | Meaning |
 |---|---|
-| `name` | Path inside the archive, with `/` separators. Directories usually end in `/`. |
+| `name` | Path as stored in the archive. Directories usually end in `/`. |
 | `size` | Uncompressed size given by the archive. |
 | `isFile`, `isDirectory` | Entry kind. |
 | `isSymbolicLink`, `symbolicLink` | Whether it is a link, and its target. |
@@ -44,6 +44,26 @@ directory is read, and `password`.
 
 Entries may be stored, deflated, bzip2, zstd, lzma or xz compressed. Zip64
 archives (over 4 GB, or over 65,535 entries) are read automatically.
+
+### Missing subdirectories after extracting a zip
+
+Zip entry names must use `/` as the directory separator. Some writers store
+Windows paths such as `logs\today.txt`. On Linux and macOS, `extractFileToDisk`
+treats the backslash as part of the filename, so the file appears directly
+in the output directory. To find affected entries before extracting:
+
+```dart
+final archive = ZipDecoder().decodeBytes(bytes);
+for (final entry in archive) {
+  if (entry.name.contains(r'\')) {
+    print(entry.name);
+  }
+}
+```
+
+If you control the writer, use names like `logs/today.txt` on every platform.
+The package's `ZipEncoder` converts backslashes to forward slashes when
+writing zip entries.
 
 ### Checking integrity
 
