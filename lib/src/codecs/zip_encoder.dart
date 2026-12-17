@@ -382,6 +382,13 @@ class ZipEncoder {
     fileData.modified = _data.seconds ?? entry.lastModTime;
     fileData.mode = entry.mode;
     fileData.isFile = entry.isFile;
+    // Readers such as unzip only use the Unix mode of an entry made on Unix.
+    // Made on MS-DOS, a file gets their default permissions, 0644 with the
+    // usual umask (0755 for a directory), so an entry with another mode, such
+    // as an executable, is marked as made on Unix to keep it
+    final permissions = entry.mode & 0xfff;
+    fileData.unixHost =
+        permissions != 0 && permissions != (entry.isFile ? 0x1a4 : 0x1ed);
 
     InputStream? compressedData;
     var ownsData = false;
