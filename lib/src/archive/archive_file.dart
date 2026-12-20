@@ -128,8 +128,20 @@ class ArchiveFile {
   }
 
   /// A file that's a symlink to another file.
-  ArchiveFile.symlink(this.name, String symbolicLink) : mode = 0x1a4 {
+  ///
+  /// Symlinks conventionally carry 0777 permissions, are stored
+  /// uncompressed, and hold the target path as their content, which is
+  /// how zip entries represent them. Defaulting to those keeps the entry
+  /// consistent for encoders and for callers reading [content] or [size]
+  /// before encoding. The zip encoder adds the symlink file type bits
+  /// (0120000) to [mode] itself.
+  ArchiveFile.symlink(this.name, String symbolicLink) : mode = 0x1ff {
     this.symbolicLink = symbolicLink;
+    final bytes = utf8.encode(symbolicLink);
+    size = bytes.length;
+    _content = FileContentMemory(bytes);
+    _rawContent = FileContentMemory(bytes);
+    compression = CompressionType.none;
   }
 
   /// An empty file.
