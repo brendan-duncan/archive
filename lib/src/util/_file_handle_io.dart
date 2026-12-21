@@ -85,9 +85,13 @@ class FileHandle extends AbstractFileHandle {
     if (_file == null) {
       open();
     }
-    final size = _file!.readIntoSync(buffer, 0, length);
-    _position += size;
-    return size;
+    // readIntoSync holds on to the buffer for the whole system call, and until
+    // it returns no isolate of the group can stop for a garbage collection,
+    // a Flutter UI isolate included. readSync reads into memory of its own
+    final bytes = _file!.readSync(length ?? buffer.length);
+    buffer.setRange(0, bytes.length, bytes);
+    _position += bytes.length;
+    return bytes.length;
   }
 
   @override
