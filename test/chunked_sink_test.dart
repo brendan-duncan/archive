@@ -578,7 +578,7 @@ class _HeaderThenBody extends ChunkedSink {
       if (available < 8) {
         return;
       }
-      skip(8);
+      this.skip(8);
       _header = true;
     }
     if (available > 0) {
@@ -606,7 +606,7 @@ class _ByteUnits extends ChunkedSink {
   @override
   void step() {
     while (available > 0) {
-      skip(1);
+      this.skip(1);
       _converter.units++;
       output.add([0]);
       if (unitAtATime) {
@@ -636,7 +636,7 @@ class _KeepsTail extends ChunkedSink {
       moves++;
     }
     final read = available - tail;
-    skip(read);
+    this.skip(read);
     _offset = offset + read;
   }
 
