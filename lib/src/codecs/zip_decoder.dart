@@ -52,6 +52,9 @@ class ZipDecoder {
   ///
   /// Wrong or missing password always throws `ArchivePasswordException`, and
   /// AES data that does not match its MAC always throws `ArchiveMacException`
+  ///
+  /// Reading an entry with an unsupported compression method always throws
+  /// `ArchiveUnsupportedException`
   Archive decodeBytes(List<int> bytes,
           {bool verify = false,
           bool? throwOnError,
@@ -71,6 +74,9 @@ class ZipDecoder {
   ///
   /// Wrong or missing password always throws `ArchivePasswordException`, and
   /// AES data that does not match its MAC always throws `ArchiveMacException`
+  ///
+  /// Reading an entry with an unsupported compression method always throws
+  /// `ArchiveUnsupportedException`
   Archive decodeStream(InputStream input,
       {bool verify = false,
       bool? throwOnError,

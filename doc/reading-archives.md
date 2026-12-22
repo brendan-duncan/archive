@@ -83,6 +83,13 @@ for (final entry in archive) {
 }
 ```
 
+### Unsupported compression methods
+
+Reading an entry compressed with a method the package does not support, such as
+PPMd, throws `ArchiveUnsupportedException`, whatever the flags. The other
+entries can still be read. `extractFileToDisk` and `extractArchiveToDisk` stop
+at such an entry.
+
 ### Encrypted zips
 
 Pass the password to the decoder. Both traditional PKWARE encryption

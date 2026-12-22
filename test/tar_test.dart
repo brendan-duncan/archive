@@ -316,6 +316,23 @@ void main() {
           view.setUint16(at + (central ? 10 : 8), 9, Endian.little);
         }
       }
+      // An entry that cannot be decoded at all is not written as an empty one
+      final unsupported = throwsA(isA<ArchiveUnsupportedException>());
+      expect(() => TarEncoder().encodeBytes(ZipDecoder().decodeBytes(zip)),
+          unsupported);
+      await expectLater(
+          tarCodec.encoder
+              .bind(Stream.fromIterable(ZipDecoder().decodeBytes(zip).files))
+              .drain<void>(),
+          unsupported);
+
+      // A damaged one is: deflate again, with an invalid first block type
+      final centralAt = view.getUint32(zip.length - 6, Endian.little);
+      view.setUint16(8, 8, Endian.little);
+      view.setUint16(centralAt + 10, 8, Endian.little);
+      zip[30 +
+          view.getUint16(26, Endian.little) +
+          view.getUint16(28, Endian.little)] = 0xff;
       final streamed = await tarCodec.encoder
           .bind(Stream.fromIterable(ZipDecoder().decodeBytes(zip).files))
           .expand((piece) => piece)

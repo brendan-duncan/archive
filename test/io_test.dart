@@ -127,6 +127,35 @@ void _testInputOutputFileStream(
       () => testFunction(_buildRamIfs, _buildRamOfs));
 }
 
+/// A [File] whose path is not on the disk, like that of a `MemoryFileSystem`.
+class _VirtualFile implements File {
+  final File _data;
+
+  _VirtualFile(this._data);
+
+  @override
+  String get path => 'no_such_dir/virtual.txt';
+
+  @override
+  RandomAccessFile openSync({FileMode mode = FileMode.read}) =>
+      _data.openSync(mode: mode);
+
+  @override
+  DateTime lastModifiedSync() => _data.lastModifiedSync();
+
+  @override
+  Future<DateTime> lastModified() => _data.lastModified();
+
+  @override
+  FileStat statSync() => _data.statSync();
+
+  @override
+  Future<FileStat> stat() => _data.stat();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   test('zipFileEncoder', () async {
     final encoder = ZipFileEncoder();
@@ -1519,6 +1548,31 @@ void main() {
         );
       },
     );
+  });
+
+  test('file encoders read a File that is not on the disk', () async {
+    final dir = Directory.systemTemp.createTempSync('virtual_file');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = _VirtualFile(
+        File(p.join(dir.path, 'data'))..writeAsStringSync('content'));
+
+    final zipPath = p.join(dir.path, 'out.zip');
+    final zip = ZipFileEncoder()..create(zipPath);
+    await zip.addFile(file);
+    zip.addFileSync(file, 'sync.txt');
+    await zip.close();
+    final tarPath = p.join(dir.path, 'out.tar');
+    final tar = TarFileEncoder()..create(tarPath);
+    await tar.addFile(file);
+    await tar.close();
+
+    final zipped = ZipDecoder().decodeBytes(File(zipPath).readAsBytesSync());
+    expect(zipped.map((f) => f.name), ['virtual.txt', 'sync.txt']);
+    final tarred = TarDecoder().decodeBytes(File(tarPath).readAsBytesSync());
+    expect(tarred.single.name, 'virtual.txt');
+    for (final entry in [...zipped, ...tarred]) {
+      expect(String.fromCharCodes(entry.readBytes()!), 'content');
+    }
   });
 
   group('extractFileToDisk after failure part way through', () {

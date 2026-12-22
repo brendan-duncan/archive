@@ -17,6 +17,10 @@ class _MetadataFailureFile implements File {
   String get path => source.path;
 
   @override
+  RandomAccessFile openSync({FileMode mode = FileMode.read}) =>
+      source.openSync(mode: mode);
+
+  @override
   Future<DateTime> lastModified() async => throw error;
 
   @override

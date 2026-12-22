@@ -444,6 +444,7 @@ int? _extractArchiveEntryToDiskSync(
       } catch (_) {}
       if (error is ArchivePasswordException ||
           error is ArchiveMacException ||
+          error is ArchiveUnsupportedException ||
           error is ArchiveLimitException) {
         rethrow;
       }

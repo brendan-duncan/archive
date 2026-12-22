@@ -1,5 +1,12 @@
 # 4.8.0
 
+* *BREAKING CHANGE*: Reading a zip entry with an unsupported compression method, such as PPMd, throws the new
+  `ArchiveUnsupportedException`, which extends `ArchiveException`, regardless of `verify` and `throwOnError` (#280).
+  Without `throwOnError` its content was empty, and `extractFileToDisk`, `extractArchiveToDisk` and
+  `extractArchiveToDiskSync` skipped it without an error. They now stop at it. The other entries can still be read.
+* `ZipFileEncoder.addFile` and `addFileSync`, `TarFileEncoder.addFile` and `createArchiveFromDirectory` read the `File`
+  they are given instead of opening its path again, so a `File` of a `MemoryFileSystem` works (#215). Added
+  `FileHandle.fromFile`.
 * `ZipDecoder` sets `Archive.comment` and `ArchiveFile.comment` from the zip (#80, #445). Encoding a decoded archive
   again now writes its comments, which were dropped before. It throws if a comment cannot be represented in the
   encoder's `filenameEncoding` or is longer than 65535 bytes in it. Set the comment to null to drop it.

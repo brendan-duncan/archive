@@ -3,6 +3,7 @@ import 'package:path/path.dart' as path;
 
 import '../archive/archive.dart';
 import '../archive/archive_file.dart';
+import '../util/_file_handle_io.dart';
 import '../util/input_file_stream.dart';
 import '_disk_mode.dart';
 
@@ -25,7 +26,8 @@ Archive createArchiveFromDirectory(Directory dir,
       var filename = path.relative(file.path, from: dir.path);
       filename = includeDirName ? ('$dirName/$filename') : filename;
 
-      final fileStream = InputFileStream(file.path);
+      final fileStream =
+          InputFileStream.withFileHandle(FileHandle.fromFile(file));
       final af = ArchiveFile.stream(filename, fileStream);
       af.lastModTime = file.lastModifiedSync().millisecondsSinceEpoch ~/ 1000;
       af.mode = diskMode(file.statSync());

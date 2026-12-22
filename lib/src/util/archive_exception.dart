@@ -21,6 +21,12 @@ class ArchiveLimitException extends ArchiveException {
   ArchiveLimitException(super.message);
 }
 
+/// Thrown regardless of `verify` and `throwOnError` when data is compressed with
+/// a method this package cannot decode, such as PPMd in a zip
+class ArchiveUnsupportedException extends ArchiveException {
+  ArchiveUnsupportedException(super.message);
+}
+
 /// Thrown regardless of `verify` and `throwOnError` when a password is wrong or
 /// missing
 class ArchivePasswordException extends ArchiveException {

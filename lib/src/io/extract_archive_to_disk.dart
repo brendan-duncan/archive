@@ -24,6 +24,9 @@ import '_entry_writer.dart';
 /// With [throwOnError] a damaged entry throws `ArchiveException`, without it
 /// the entry is skipped and leaves no file
 ///
+/// A zip entry with an unsupported compression method always throws
+/// `ArchiveUnsupportedException`, and the entries after it are not written
+///
 /// {@macro archive.extract.cut_tar}
 ///
 /// {@macro archive.extract.allow_absolute_symlinks}
@@ -52,6 +55,9 @@ void extractArchiveToDiskSync(
 ///
 /// With [throwOnError] a damaged entry throws `ArchiveException`, without it
 /// the entry is skipped and leaves no file
+///
+/// A zip entry with an unsupported compression method always throws
+/// `ArchiveUnsupportedException`, and the entries after it are not written
 ///
 /// {@macro archive.extract.cut_tar}
 ///
@@ -91,6 +97,9 @@ String getInputExtension(String inputPath) {
 ///
 /// If neither option is specified, damaged or incomplete entries are skipped,
 /// and only complete ones are extracted
+///
+/// A zip entry with an unsupported compression method always throws
+/// `ArchiveUnsupportedException`, and the entries after it are not written
 ///
 /// [callback] is called for each entry once it has been written, and not for
 /// an entry that is refused, such as one whose path points outside

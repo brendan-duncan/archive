@@ -922,8 +922,9 @@ class ZipFile extends FileContent {
 
   void _checkMethod() {
     if (unsupportedMethod != null) {
-      throw ArchiveException(
-          'zip: unsupported compression method for $filename');
+      throw ArchiveUnsupportedException(
+          'zip: unsupported compression method $unsupportedMethod for '
+          '$filename');
     }
   }
 

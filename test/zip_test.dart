@@ -1308,15 +1308,17 @@ void main() async {
         }
       });
 
-      test('verify rejects unsupported compression method', () {
+      test('unsupported compression method throws whatever the flags', () {
         final bad = Uint8List.fromList(zip);
         ByteData.sublistView(bad).setUint16(8, 42, Endian.little);
-        expect(() => read(bad, false, false), returnsNormally);
-        for (final (verify, throwOnError) in [(true, true), (false, true)]) {
-          expect(
-              () => read(bad, verify, throwOnError),
-              throwsA(allOf(isA<ArchiveException>(),
-                  isNot(isA<ArchiveChecksumException>()))));
+        for (final (verify, throwOnError) in [
+          (false, false),
+          (true, false),
+          (true, true),
+          (false, true)
+        ]) {
+          expect(() => read(bad, verify, throwOnError),
+              throwsA(isA<ArchiveUnsupportedException>()));
         }
       });
 
@@ -1393,19 +1395,23 @@ void main() async {
               .files;
           expect(files.map((f) => f.name), ['good', 'odd']);
           expect(files.first.content, data);
-          if (throwOnError) {
-            expect(() => files.last.content, throwsA(isA<ArchiveException>()));
-          } else {
-            expect(files.last.content, isEmpty);
-          }
+          expect(() => files.last.content,
+              throwsA(isA<ArchiveUnsupportedException>()));
+          expect(() => files.last.writeContent(OutputMemoryStream()),
+              throwsA(isA<ArchiveUnsupportedException>()));
         }
         final dir = Directory.systemTemp.createTempSync('zip_method');
         addTearDown(() => dir.deleteSync(recursive: true));
         final path = p.join(dir.path, 'two.zip');
         File(path).writeAsBytesSync(two);
-        await extractFileToDisk(path, p.join(dir.path, 'out'));
-        expect(File(p.join(dir.path, 'out', 'good')).readAsBytesSync(), data);
-        expect(File(p.join(dir.path, 'out', 'odd')).existsSync(), isFalse);
+        final out = p.join(dir.path, 'out');
+        await expectLater(extractFileToDisk(path, out),
+            throwsA(isA<ArchiveUnsupportedException>()));
+        expect(File(p.join(out, 'good')).readAsBytesSync(), data);
+        expect(File(p.join(out, 'odd')).existsSync(), isFalse);
+        expect(
+            () => extractArchiveToDiskSync(ZipDecoder().decodeBytes(two), out),
+            throwsA(isA<ArchiveUnsupportedException>()));
       });
 
       test('unsupported method entry stays unreadable after re-encode', () {
@@ -1430,7 +1436,8 @@ void main() async {
         final files = after.decodeBytes(again).files;
         expect(files.map((f) => f.name), ['good', 'odd']);
         expect(files.first.content, data);
-        expect(files.last.content, isEmpty);
+        expect(() => files.last.content,
+            throwsA(isA<ArchiveUnsupportedException>()));
         final odd = after.directory.fileHeaders.last;
         expect(odd.compressionMethod, 9);
         expect(odd.file!.getRawContent(),

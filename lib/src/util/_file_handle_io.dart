@@ -14,13 +14,20 @@ const _maxRead = 1024 * 1024;
 const _maxWrite = 64 * 1024;
 
 class FileHandle extends AbstractFileHandle {
-  final String _path;
+  final File _source;
   RandomAccessFile? _file;
   int _position;
   int _length;
 
-  FileHandle(this._path, {FileAccess mode = FileAccess.read})
-      : _position = 0,
+  FileHandle(String path, {FileAccess mode = FileAccess.read})
+      : this.fromFile(File(path), mode: mode);
+
+  /// Opens [file] itself rather than its path, so a [File] that is not on the
+  /// disk, such as one of a `MemoryFileSystem`, can be used. Not available on
+  /// the web.
+  FileHandle.fromFile(File file, {FileAccess mode = FileAccess.read})
+      : _source = file,
+        _position = 0,
         _length = 0,
         super() {
     if (mode != FileAccess.closed) {
@@ -37,7 +44,7 @@ class FileHandle extends AbstractFileHandle {
       return false;
     }
     final fileMode = mode == FileAccess.read ? FileMode.read : FileMode.write;
-    final fp = File(path);
+    final fp = _source;
     if (mode == FileAccess.write) {
       fp.createSync(recursive: true);
     }
@@ -47,7 +54,7 @@ class FileHandle extends AbstractFileHandle {
     return _file != null;
   }
 
-  String get path => _path;
+  String get path => _source.path;
 
   @override
   int get position => _position;

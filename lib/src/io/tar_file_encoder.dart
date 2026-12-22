@@ -7,6 +7,7 @@ import '../codecs/tar_encoder.dart';
 import '../codecs/zlib/_zlib_encoder_base.dart';
 import '../codecs/zstd/zstd_chunked.dart';
 import '../codecs/zstd/zstd_level_params.dart';
+import '../util/_file_handle_io.dart';
 import '../util/chunked_sink.dart';
 import '../util/input_file_stream.dart';
 import '../util/output_file_stream.dart';
@@ -187,7 +188,8 @@ class TarFileEncoder {
   }
 
   Future<void> addFile(File file, [String? filename]) async {
-    final fileStream = InputFileStream(file.path);
+    final fileStream =
+        InputFileStream.withFileHandle(FileHandle.fromFile(file));
     try {
       final f =
           ArchiveFile.stream(filename ?? path.basename(file.path), fileStream);
