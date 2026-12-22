@@ -108,6 +108,24 @@ void main() {
     expect(await encode(), ['empty/file']);
   });
 
+  test('entries from Windows are not writable by everyone', testOn: 'windows',
+      () async {
+    final temp = Directory.systemTemp.createTempSync('archive-tar-mode-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final source = Directory(p.join(temp.path, 'source'))..createSync();
+    Directory(p.join(source.path, 'dir')).createSync();
+    File(p.join(source.path, 'a.txt')).writeAsStringSync('a');
+    File(p.join(source.path, 'a.exe')).writeAsStringSync('a');
+
+    final output = File(p.join(temp.path, 'out.tar'));
+    final encoder = TarFileEncoder()..create(output.path);
+    await encoder.addDirectory(source, includeDirName: false);
+    await encoder.close();
+    final archive = TarDecoder().decodeBytes(output.readAsBytesSync());
+    expect({for (final entry in archive) entry.name: entry.unixPermissions},
+        {'dir/': 0x1ed, 'a.txt': 0x1a4, 'a.exe': 0x1ed});
+  });
+
   test('async TAR traversal retains filtering and accurate progress', () async {
     final dir = Directory.systemTemp.createTempSync('archive-tar-filter-');
     addTearDown(() => dir.deleteSync(recursive: true));

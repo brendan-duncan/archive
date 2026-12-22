@@ -135,6 +135,33 @@ void main() {
     expect(all.findFile('skip.txt')?.readBytes(), 'skip'.codeUnits);
   });
 
+  test('entries from Windows are not writable by everyone', testOn: 'windows',
+      () async {
+    final temp = Directory.systemTemp.createTempSync('archive-zip-mode-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final source = Directory(p.join(temp.path, 'source'))..createSync();
+    Directory(p.join(source.path, 'dir')).createSync();
+    File(p.join(source.path, 'a.txt')).writeAsStringSync('a');
+    File(p.join(source.path, 'a.exe')).writeAsStringSync('a');
+
+    final expected = {'dir/': 0x1ed, 'a.txt': 0x1a4, 'a.exe': 0x1ed};
+    Map<String, int> modes(Archive archive) =>
+        {for (final entry in archive) entry.name: entry.unixPermissions};
+
+    final output = File(p.join(temp.path, 'out.zip'));
+    await ZipFileEncoder().zipDirectory(source, filename: output.path);
+    expect(modes(ZipDecoder().decodeBytes(output.readAsBytesSync())), expected);
+
+    final encoder = ZipFileEncoder()..create(output.path);
+    encoder.addDirectorySync(source, includeDirName: false);
+    encoder.closeSync();
+    expect(modes(ZipDecoder().decodeBytes(output.readAsBytesSync())), expected);
+
+    final archive = createArchiveFromDirectory(source, includeDirName: false);
+    expect(modes(archive), expected);
+    await archive.clear();
+  });
+
   test('async cancellation finalizes a valid ZIP containing completed entries',
       () async {
     final dir = Directory.systemTemp.createTempSync('archive-zip-cancel-');

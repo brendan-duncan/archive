@@ -4025,6 +4025,25 @@ void main() async {
       }
     });
 
+    test('entry with the file type of another kind is not made on Unix', () {
+      // Made on Unix, these would be read back as a link and a directory
+      final archive = Archive()
+        ..add(ArchiveFile.string('link', '../target')..mode = 0xa1ff)
+        ..add(ArchiveFile.string('dir', 'x')..mode = 0x41ff)
+        ..add(ArchiveFile.directory('file')..mode = 0x81ff);
+      for (final encoder in [ZipEncoder(), ZipEncoder(streamed: true)]) {
+        final decoder = ZipDecoder();
+        final back = decoder.decodeBytes(encoder.encodeBytes(archive));
+        for (final h in decoder.directory.fileHeaders) {
+          expect(h.versionMadeBy >> 8, 0, reason: h.filename);
+        }
+        expect(back.findFile('link')!.isSymbolicLink, isFalse);
+        expect(back.findFile('link')!.readBytes(), '../target'.codeUnits);
+        expect(back.findFile('dir')!.isFile, isTrue);
+        expect(back.findFile('file/')!.isDirectory, isTrue);
+      }
+    });
+
     test('encrypted entry without content keeps room for AES fields',
         testOn: '!node', () {
       final encoder = ZipEncoder(password: 'secret');

@@ -4,6 +4,7 @@ import 'package:path/path.dart' as path;
 import '../archive/archive.dart';
 import '../archive/archive_file.dart';
 import '../util/input_file_stream.dart';
+import '_disk_mode.dart';
 
 Archive createArchiveFromDirectory(Directory dir,
     {bool includeDirName = true}) {
@@ -17,7 +18,7 @@ Archive createArchiveFromDirectory(Directory dir,
       var filename = path.relative(file.path, from: dir.path);
       filename = includeDirName ? ('$dirName/$filename') : filename;
       final af = ArchiveFile.directory('$filename/');
-      af.mode = file.statSync().mode;
+      af.mode = diskMode(file.statSync());
       archive.add(af);
     } else if (file is File) {
       // It's a File
@@ -27,7 +28,7 @@ Archive createArchiveFromDirectory(Directory dir,
       final fileStream = InputFileStream(file.path);
       final af = ArchiveFile.stream(filename, fileStream);
       af.lastModTime = file.lastModifiedSync().millisecondsSinceEpoch ~/ 1000;
-      af.mode = file.statSync().mode;
+      af.mode = diskMode(file.statSync());
 
       archive.add(af);
     }

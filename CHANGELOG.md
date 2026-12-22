@@ -8,6 +8,10 @@
 * `ZipFileEncoder.addDirectory` and `addDirectorySync` store an empty directory as an entry when `includeDirName` is
   true, instead of writing nothing (#315, #444). `TarFileEncoder.addDirectory` and `tarDirectory` do the same. For an
   empty directory `filter` is called with the directory itself.
+* `ZipEncoder` marks an entry whose mode is not the default, such as an executable, as made on Unix, so `unzip` on
+  Linux and macOS keeps its permissions (#58, #159, #450).
+* `ZipFileEncoder`, `TarFileEncoder` and `createArchiveFromDirectory` on Windows store 0644 for a file, and 0755 for a
+  directory or an `.exe`, rather than the 0666 and 0777 that `dart:io` reports there. A read-only file keeps 0444.
 
 # 4.7.1
 

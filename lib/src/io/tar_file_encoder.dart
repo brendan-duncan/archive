@@ -10,6 +10,7 @@ import '../codecs/zstd/zstd_level_params.dart';
 import '../util/chunked_sink.dart';
 import '../util/input_file_stream.dart';
 import '../util/output_file_stream.dart';
+import '_disk_mode.dart';
 import 'zip_file_progress.dart';
 
 class TarFileEncoder {
@@ -181,7 +182,7 @@ class TarFileEncoder {
 
   Future<void> _addDirectoryEntry(Directory dir, String name) async {
     final entry = ArchiveFile.directory('$name/');
-    entry.mode = (await dir.stat()).mode;
+    entry.mode = diskMode(await dir.stat());
     _encoder.add(entry);
   }
 
@@ -192,7 +193,7 @@ class TarFileEncoder {
           ArchiveFile.stream(filename ?? path.basename(file.path), fileStream);
       f.lastModTime =
           (await file.lastModified()).millisecondsSinceEpoch ~/ 1000;
-      f.mode = (await file.stat()).mode;
+      f.mode = diskMode(await file.stat());
       _encoder.add(f);
     } finally {
       // A stat or encoding error must not retain an open file descriptor.

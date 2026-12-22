@@ -7,6 +7,7 @@ import '../archive/compression_type.dart';
 import '../codecs/zip_encoder.dart';
 import '../util/input_file_stream.dart';
 import '../util/output_file_stream.dart';
+import '_disk_mode.dart';
 import 'zip_file_progress.dart';
 
 class ZipFileEncoder {
@@ -237,7 +238,7 @@ class ZipFileEncoder {
   void _addDirectoryEntry(Directory dir, String name) {
     final entry = ArchiveFile.directory(name);
     final stat = dir.statSync();
-    entry.mode = stat.mode;
+    entry.mode = diskMode(stat);
     entry.lastModTime = stat.modified.millisecondsSinceEpoch ~/ 1000;
     _encoder.add(entry);
   }
@@ -251,7 +252,7 @@ class ZipFileEncoder {
 
       archiveFile.lastModTime =
           (file.lastModifiedSync()).millisecondsSinceEpoch ~/ 1000;
-      archiveFile.mode = (file.statSync()).mode;
+      archiveFile.mode = diskMode(file.statSync());
 
       _add(archiveFile, level);
     } finally {
@@ -270,7 +271,7 @@ class ZipFileEncoder {
 
       archiveFile.lastModTime =
           (await file.lastModified()).millisecondsSinceEpoch ~/ 1000;
-      archiveFile.mode = (await file.stat()).mode;
+      archiveFile.mode = diskMode(await file.stat());
 
       _add(archiveFile, level);
     } finally {
