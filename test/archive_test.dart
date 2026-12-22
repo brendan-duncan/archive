@@ -68,5 +68,32 @@ void main() {
       archive.removeAt(0);
       expect(archive.length, 0);
     });
+
+    test('symlink defaults', () {
+      final link = ArchiveFile.symlink('link', 'target.txt');
+      // 0777 permissions, stored uncompressed, target path as content:
+      // the defaults a symlink entry is encoded with.
+      expect(link.mode, 0x1ff);
+      expect(link.compression, CompressionType.none);
+      expect(link.size, 'target.txt'.length);
+      expect(link.content, 'target.txt'.codeUnits);
+
+      final archive = Archive()
+        ..add(ArchiveFile.string('target.txt', 'hello'))
+        ..add(link);
+      final zipLink = ZipDecoder()
+          .decodeBytes(ZipEncoder().encodeBytes(archive))
+          .findFile('link')!;
+      expect(zipLink.isSymbolicLink, isTrue);
+      expect(zipLink.symbolicLink, 'target.txt');
+      expect(zipLink.mode, 0xa1ff);
+      expect(zipLink.compression, CompressionType.none);
+      final tarLink = TarDecoder()
+          .decodeBytes(TarEncoder().encodeBytes(archive))
+          .findFile('link')!;
+      expect(tarLink.isSymbolicLink, isTrue);
+      expect(tarLink.symbolicLink, 'target.txt');
+      expect(tarLink.mode, 0x1ff);
+    });
   });
 }
