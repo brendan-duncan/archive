@@ -3992,6 +3992,39 @@ void main() async {
           {'plain.txt': 20, 'café.txt': 20});
     });
 
+    test('entry with a mode other than the default is made on Unix', () {
+      // unzip only gives an extracted file the mode the zip has for it when
+      // the entry was made on Unix (host 3), else an executable loses its x bit
+      final archive = Archive()
+        ..add(ArchiveFile.string('plain.txt', 'x'))
+        ..add(ArchiveFile.string('run.sh', '#!/bin/sh\n')..mode = 0x1ed)
+        ..add(ArchiveFile.string('secret.txt', 'x')..mode = 0x180)
+        ..add(ArchiveFile.string('from_disk.sh', 'x')..mode = 0x81ed)
+        ..add(ArchiveFile.directory('dir'))
+        ..add(ArchiveFile.directory('private')..mode = 0x1c0);
+      for (final encoder in [ZipEncoder(), ZipEncoder(streamed: true)]) {
+        final decoder = ZipDecoder();
+        final back = decoder.decodeBytes(encoder.encodeBytes(archive));
+        final hosts = {
+          for (final h in decoder.directory.fileHeaders)
+            h.filename: h.versionMadeBy >> 8
+        };
+        expect(hosts, {
+          'plain.txt': 0,
+          'run.sh': 3,
+          'secret.txt': 3,
+          'from_disk.sh': 3,
+          'dir/': 0,
+          'private/': 3,
+        });
+        expect(back.findFile('run.sh')!.mode, 0x1ed);
+        expect(back.findFile('secret.txt')!.mode, 0x180);
+        expect(back.findFile('from_disk.sh')!.mode, 0x81ed);
+        expect(back.findFile('private/')!.isDirectory, isTrue);
+        expect(back.findFile('private/')!.mode, 0x1c0);
+      }
+    });
+
     test('encrypted entry without content keeps room for AES fields',
         testOn: '!node', () {
       final encoder = ZipEncoder(password: 'secret');
