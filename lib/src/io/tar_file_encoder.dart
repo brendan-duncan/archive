@@ -114,6 +114,9 @@ class TarFileEncoder {
     _encoder.start(_output);
   }
 
+  /// Adds the files under [dir] to the tar. An empty directory is stored
+  /// when [includeDirName] is true, and [filter] is then called with [dir]
+  /// itself.
   Future<void> addDirectory(Directory dir,
       {bool followLinks = true,
       bool includeDirName = true,
@@ -141,7 +144,8 @@ class TarFileEncoder {
     var fileCount = 0;
     await for (final file
         in listed != null ? Stream.fromIterable(listed) : files()) {
-      final progress = numFiles == 0 ? 0.0 : ++fileCount / numFiles;
+      fileCount++;
+      final progress = numFiles == 0 ? 0.0 : fileCount / numFiles;
       if (filter != null) {
         final operation = filter(file, progress);
         if (operation == ZipFileOperation.cancel) {
@@ -154,15 +158,31 @@ class TarFileEncoder {
       if (file is Directory) {
         var filename = path.relative(file.path, from: dir.path);
         filename = includeDirName ? '$dirName/$filename' : filename;
-        final af = ArchiveFile.directory('$filename/');
-        af.mode = (await file.stat()).mode;
-        _encoder.add(af);
+        await _addDirectoryEntry(file, filename);
       } else if (file is File) {
         final dirName = path.basename(dir.path);
         final relPath = path.relative(file.path, from: dir.path);
         await addFile(file, includeDirName ? '$dirName/$relPath' : relPath);
       }
     }
+    if (fileCount == 0 && includeDirName) {
+      await _addEmptyRoot(dir, filter);
+    }
+  }
+
+  Future<void> _addEmptyRoot(Directory dir, ZipFileProgress? filter) async {
+    final name = path.basename(path.normalize(dir.absolute.path));
+    if (path.isAbsolute(name) ||
+        (filter != null && filter(dir, 1.0) != ZipFileOperation.include)) {
+      return;
+    }
+    await _addDirectoryEntry(dir, name);
+  }
+
+  Future<void> _addDirectoryEntry(Directory dir, String name) async {
+    final entry = ArchiveFile.directory('$name/');
+    entry.mode = (await dir.stat()).mode;
+    _encoder.add(entry);
   }
 
   Future<void> addFile(File file, [String? filename]) async {

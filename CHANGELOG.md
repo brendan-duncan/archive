@@ -1,3 +1,14 @@
+# 4.8.0
+
+* `ZipDecoder` sets `Archive.comment` and `ArchiveFile.comment` from the zip (#80, #445). Encoding a decoded archive
+  again now writes its comments, which were dropped before. It throws if a comment cannot be represented in the
+  encoder's `filenameEncoding` or is longer than 65535 bytes in it. Set the comment to null to drop it.
+* `ArchiveFile.symlink` defaults to mode 0777 and no compression, and has the target path as its `content` and `size`
+  (#402, #447). They follow a later change of `symbolicLink`.
+* `ZipFileEncoder.addDirectory` and `addDirectorySync` store an empty directory as an entry when `includeDirName` is
+  true, instead of writing nothing (#315, #444). `TarFileEncoder.addDirectory` and `tarDirectory` do the same. For an
+  empty directory `filter` is called with the directory itself.
+
 # 4.7.1
 
 * Fixed 4.7.0 failing to compile with dart2js when `--no-deprecated-js-interop` is passed, as in

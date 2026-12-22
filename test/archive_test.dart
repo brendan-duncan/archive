@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -94,6 +95,24 @@ void main() {
       expect(tarLink.isSymbolicLink, isTrue);
       expect(tarLink.symbolicLink, 'target.txt');
       expect(tarLink.mode, 0x1ff);
+    });
+
+    test('symlink content follows a changed target', () {
+      final link = ArchiveFile.symlink('link', 'a')
+        ..symbolicLink = 'longer/café';
+      expect(link.size, 12);
+      expect(utf8.decode(link.content), 'longer/café');
+      expect(utf8.decode(link.rawContent!.readBytes()), 'longer/café');
+
+      link.symbolicLink = null;
+      expect(link.isSymbolicLink, isFalse);
+      expect(link.size, 0);
+      expect(link.content, isEmpty);
+
+      // The target of any other entry does not replace its content
+      final file = ArchiveFile.string('file', 'hello')..symbolicLink = 'a';
+      expect(file.size, 5);
+      expect(utf8.decode(file.content), 'hello');
     });
   });
 }

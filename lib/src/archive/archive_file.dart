@@ -41,7 +41,22 @@ class ArchiveFile {
   /// the path to what it's linking to. This should be an archive relative path.
   /// Symlinks pointing outside of the archive will be invalid when extracting
   /// archives to disk.
-  String? symbolicLink;
+  String? get symbolicLink => _symbolicLink;
+
+  /// For an entry made by [ArchiveFile.symlink], [content] and [size] follow
+  /// the new target.
+  set symbolicLink(String? target) {
+    _symbolicLink = target;
+    if (_contentIsTarget) {
+      _setTargetContent(target ?? '');
+    }
+  }
+
+  String? _symbolicLink;
+
+  /// Set by [ArchiveFile.symlink], whose content is the target path. The
+  /// content of a decoded entry belongs to the archive and is left alone.
+  bool _contentIsTarget = false;
 
   /// True if the entry is a symbolic link, otherwise false.
   bool get isSymbolicLink => symbolicLink?.isNotEmpty ?? false;
@@ -136,12 +151,16 @@ class ArchiveFile {
   /// before encoding. The zip encoder adds the symlink file type bits
   /// (0120000) to [mode] itself.
   ArchiveFile.symlink(this.name, String symbolicLink) : mode = 0x1ff {
+    _contentIsTarget = true;
     this.symbolicLink = symbolicLink;
-    final bytes = utf8.encode(symbolicLink);
+    compression = CompressionType.none;
+  }
+
+  void _setTargetContent(String target) {
+    final bytes = utf8.encode(target);
     size = bytes.length;
     _content = FileContentMemory(bytes);
     _rawContent = FileContentMemory(bytes);
-    compression = CompressionType.none;
   }
 
   /// An empty file.

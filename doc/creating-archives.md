@@ -90,7 +90,10 @@ Other options:
   UTF-8.
 - `modified:` on `encodeBytes`/`encodeStream` sets one timestamp for every
   entry.
-- `archive.comment` is written as the zip comment.
+- `archive.comment` is written as the zip comment, and `comment` on an entry
+  as its comment. `ZipDecoder` sets both, so they are kept when a decoded zip
+  is encoded again. Set them to null to drop them, for instance when
+  `filenameEncoding` cannot represent them.
 - Zip64 headers are added automatically for entries or archives over 4 GB.
 
 Entries that came from a decoded zip are copied without being decompressed
@@ -140,9 +143,11 @@ await encoder.close();
   `dir`. It also takes `level`, `followLinks`, `modified`, `onProgress` and
   `filter`.
 - `addDirectory(dir)` includes the directory's own name in entry paths
-  unless `includeDirName: false`.
+  unless `includeDirName: false`. With the name included, an empty `dir` is
+  stored as a directory entry.
 - `filter` returns `ZipFileOperation.include`, `skip` or `cancel` for each
-  file system entity.
+  file system entity. It is called with the added directory itself only when
+  that directory is empty and would be stored.
 - `ZipFileEncoder(password: ...)` encrypts with AES-256.
 - Files are read from disk as they are compressed; nothing is held whole in
   memory.
@@ -212,6 +217,10 @@ await encoder.addFile(File('big.log'));
 await encoder.addDirectory(Directory('assets'));
 await encoder.close();
 ```
+
+As with `ZipFileEncoder`, `addDirectory` stores an empty directory unless
+`includeDirName: false`. `tarDirectory` includes the directory's name, so it
+does too.
 
 `tarDirectory` takes `compression: TarFileEncoder.store` (the default,
 `.tar`), `TarFileEncoder.gzip` (`.tar.gz`) or `TarFileEncoder.zstd`

@@ -126,7 +126,8 @@ class ZipFileEncoder {
   }
 
   /// Adds the files under [dir] to the zip. An empty directory is stored
-  /// when [includeDirName] is true.
+  /// when [includeDirName] is true, and [filter] is then called with [dir]
+  /// itself.
   void addDirectorySync(Directory dir,
       {bool includeDirName = true,
       int? level,

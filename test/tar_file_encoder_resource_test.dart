@@ -57,6 +57,57 @@ void main() {
         'beta'.codeUnits);
   });
 
+  test('addDirectory preserves empty named directories', () async {
+    final temp = Directory.systemTemp.createTempSync('archive-tar-empty-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final source = Directory(p.join(temp.path, 'empty'))..createSync();
+
+    Future<List<String>> encode(
+        {bool includeDirName = true,
+        ZipFileProgress? filter,
+        String? output}) async {
+      output ??= p.join(temp.path, 'out.tar');
+      final encoder = TarFileEncoder()..create(output);
+      try {
+        await encoder.addDirectory(source,
+            includeDirName: includeDirName, filter: filter);
+      } finally {
+        await encoder.close();
+      }
+      final archive = TarDecoder().decodeBytes(File(output).readAsBytesSync());
+      return [for (final entry in archive) entry.name];
+    }
+
+    expect(await encode(), ['empty/']);
+    expect(await encode(includeDirName: false), isEmpty);
+    expect(
+        await encode(filter: (entity, progress) {
+          expect(entity.path, source.path);
+          expect(progress, 1.0);
+          return ZipFileOperation.skip;
+        }),
+        isEmpty);
+    for (final compression in [TarFileEncoder.store, TarFileEncoder.gzip]) {
+      final output = p.join(temp.path, 'dir.tar');
+      await TarFileEncoder()
+          .tarDirectory(source, filename: output, compression: compression);
+      var bytes = File(output).readAsBytesSync();
+      if (compression == TarFileEncoder.gzip) {
+        bytes = GZipDecoder().decodeBytes(bytes);
+      }
+      expect(TarDecoder().decodeBytes(bytes).single.name, 'empty/');
+    }
+
+    // The tar being written does not count as content of the directory
+    final inside = p.join(source.path, 'out.tar');
+    expect(await encode(output: inside), ['empty/']);
+    File(inside).deleteSync();
+
+    File(p.join(source.path, 'file')).createSync();
+    expect(await encode(filter: (_, __) => ZipFileOperation.skip), isEmpty);
+    expect(await encode(), ['empty/file']);
+  });
+
   test('async TAR traversal retains filtering and accurate progress', () async {
     final dir = Directory.systemTemp.createTempSync('archive-tar-filter-');
     addTearDown(() => dir.deleteSync(recursive: true));

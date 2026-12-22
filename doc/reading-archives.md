@@ -19,6 +19,7 @@ Useful `ArchiveFile` members when reading:
 | `mode`, `unixPermissions` | Unix mode bits, when the archive stores them. |
 | `lastModTime` | Modification time in seconds since the epoch, for tar and zip. |
 | `crc32` | CRC-32 stored in a zip. |
+| `comment` | Comment stored for the entry in a zip, or null. `Archive.comment` is the comment of the whole zip. |
 | `compression` | For zip: how the entry is stored (`CompressionType.deflate`, `bzip2`, `zstd`, `lzma`, `xz` or `none`). |
 | `readBytes()`, `writeContent(output)`, `getContent()` | Read the content. |
 
