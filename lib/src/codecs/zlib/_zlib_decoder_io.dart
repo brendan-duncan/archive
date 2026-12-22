@@ -11,17 +11,34 @@ import '../../util/output_stream.dart';
 import '_native_chunk_decoder_io.dart';
 import '_output_stream_sink.dart';
 import '_zlib_decoder_base.dart';
+import '_zlib_decoder_web.dart' as dart;
 import '_zlib_encoder_base.dart';
 
 const platformZLibDecoder = _ZLibDecoder();
 
+ZLibDecoderBase zlibDecoderFor(List<int>? dictionary) =>
+    dictionary == null || dictionary.isEmpty
+        ? platformZLibDecoder
+        : _ZLibDecoder(dictionary);
+
 /// Decompress data with the zlib format decoder.
 class _ZLibDecoder extends ZLibDecoderBase {
-  const _ZLibDecoder();
+  final List<int>? _dictionary;
+
+  const _ZLibDecoder([this._dictionary]);
+
+  // dart:io ignores the dictionary of raw data
+  ZLibDecoderBase? _dartDecoder(bool raw) =>
+      raw && _dictionary != null ? dart.zlibDecoderFor(_dictionary) : null;
 
   @override
   Uint8List decodeBytes(List<int> data,
       {bool verify = false, bool raw = false, bool? throwOnError}) {
+    final dartDecoder = _dartDecoder(raw);
+    if (dartDecoder != null) {
+      return dartDecoder.decodeBytes(data,
+          verify: verify, raw: raw, throwOnError: throwOnError);
+    }
     final strict = throwOnError ?? verify;
     var out = Uint8List(0);
     // OutputMemoryStream grows by doubling, which costs 5-9% of time on text
@@ -36,6 +53,9 @@ class _ZLibDecoder extends ZLibDecoderBase {
       final trailerLength = raw ? 0 : 4;
       if (!raw && bytes.length < trailerLength + 2) {
         return false;
+      }
+      if (!raw) {
+        checkZlibHeadDictionary(bytes, _dictionary);
       }
       final tail = verify && !raw
           ? bytes.sublist(max(0, bytes.length - 4 - zlibAdlerWindow))
@@ -59,8 +79,11 @@ class _ZLibDecoder extends ZLibDecoderBase {
       // dart:io drops output of failing inflate call, up to 64 KiB before
       // damage. Feeding 8 KiB pieces keeps that output but costs 15-17% on
       // text and 80% on random data, and second decode reads input twice
-      final trailerAccepted = convertKeepingPartial(ZLibCodec(raw: raw).decoder,
-          bytes, bytes.length - trailerLength, partial,
+      final trailerAccepted = convertKeepingPartial(
+          ZLibCodec(raw: raw, dictionary: _dictionary).decoder,
+          bytes,
+          bytes.length - trailerLength,
+          partial,
           trailer: bytes.sublist(bytes.length - trailerLength));
       out = partial.getBytes();
       // }
@@ -84,6 +107,11 @@ class _ZLibDecoder extends ZLibDecoderBase {
   @override
   bool decodeStream(InputStream input, OutputStream output,
       {bool verify = false, bool raw = false, bool? throwOnError}) {
+    final dartDecoder = _dartDecoder(raw);
+    if (dartDecoder != null) {
+      return dartDecoder.decodeStream(input, output,
+          verify: verify, raw: raw, throwOnError: throwOnError);
+    }
     final strict = throwOnError ?? verify;
     return guardDecode('zlib', verify, strict,
         () => _decodeStream(input, output, verify, raw, strict));
@@ -92,8 +120,9 @@ class _ZLibDecoder extends ZLibDecoderBase {
   @override
   InputStream decodeLazy(InputStream input,
           {bool verify = false, bool raw = false}) =>
-      InputDecodeStream(
-          NativeChunkDecoder(input, gzip: false, raw: raw, verify: verify));
+      _dartDecoder(raw)?.decodeLazy(input, verify: verify, raw: raw) ??
+      InputDecodeStream(NativeChunkDecoder(input,
+          gzip: false, raw: raw, verify: verify, dictionary: _dictionary));
 
   bool _decodeStream(InputStream input, OutputStream output, bool verify,
       bool raw, bool throwOnError) {
@@ -104,6 +133,9 @@ class _ZLibDecoder extends ZLibDecoderBase {
     if (!raw && seen < trailerLength + 2) {
       return false;
     }
+    if (!raw) {
+      checkZlibHeadDictionary(input.peekBytes(6).toUint8List(), _dictionary);
+    }
     // final start = input.position;
     final outSink = ZLibOutputSink(output);
     // if (!raw && (verify || throwOnError)) {
@@ -112,7 +144,9 @@ class _ZLibDecoder extends ZLibDecoderBase {
         ..value = 1
         ..update = getAdler32;
     }
-    final inSink = ZLibCodec(raw: raw).decoder.startChunkedConversion(outSink);
+    final inSink = ZLibCodec(raw: raw, dictionary: _dictionary)
+        .decoder
+        .startChunkedConversion(outSink);
     final fed = addInChunks(input, inSink, seen - trailerLength);
     // Computed Adler-32 trailer made throwOnError 12-20% slower on 100 and
     // 500 MB for crafted streams only, so it stays off as in decodeBytes

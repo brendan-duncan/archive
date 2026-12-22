@@ -11,10 +11,17 @@ import 'deflate.dart';
 
 const platformZLibEncoder = _ZLibEncoder();
 
+ZLibEncoderBase zlibEncoderFor(List<int>? dictionary) =>
+    dictionary == null || dictionary.isEmpty
+        ? platformZLibEncoder
+        : _ZLibEncoder(dictionary);
+
 class _ZLibEncoder extends ZLibEncoderBase {
   static const _deflate = 8;
 
-  const _ZLibEncoder();
+  final List<int>? _dictionary;
+
+  const _ZLibEncoder([this._dictionary]);
 
   Uint8List encodeBytes(List<int> bytes,
       {int? level, int? windowBits, bool raw = false}) {
@@ -34,7 +41,8 @@ class _ZLibEncoder extends ZLibEncoderBase {
           level: level ?? 6,
           windowBits: windowBits ?? 15,
           output: output,
-          inputSize: deflateInputSize(input));
+          inputSize: deflateInputSize(input),
+          dictionary: _dictionary);
       return;
     }
     // [output] may be part way through a format of
@@ -65,7 +73,8 @@ class _ZLibEncoder extends ZLibEncoderBase {
     // bit  5       FDICT   (preset dictionary)
     // bits 6 to 7  FLEVEL  (compression level)
     // FCHECK is set such that (cmf * 256 + flag) must be a multiple of 31.
-    const fdict = 0;
+    final dictionary = _dictionary;
+    final fdict = dictionary == null ? 0 : 1;
     const flevel = 0;
     var flag = ((flevel & 0x3) << 7) | ((fdict & 0x1) << 5);
     var fcheck = 0;
@@ -75,6 +84,9 @@ class _ZLibEncoder extends ZLibEncoderBase {
     }
     flag |= fcheck;
     output.writeByte(flag);
+    if (dictionary != null) {
+      output.writeUint32(getAdler32(dictionary));
+    }
 
     final startPos = input.position;
     final adler32 = getAdler32Stream(input);
@@ -85,7 +97,8 @@ class _ZLibEncoder extends ZLibEncoderBase {
         level: level ?? 6,
         windowBits: windowBits ?? 15,
         output: output,
-        inputSize: deflateInputSize(input));
+        inputSize: deflateInputSize(input),
+        dictionary: _dictionary);
 
     output
       ..writeUint32(adler32)

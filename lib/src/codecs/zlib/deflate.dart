@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import '../../util/crc32.dart';
@@ -43,14 +44,23 @@ class Deflate {
   /// literal buffer of a small input are then sized to it rather than to
   /// 32 KB, and the output is the same bytes.
   /// {@endtemplate}
+  ///
+  /// {@template archive.deflate_dictionary}
+  /// [dictionary] is a preset dictionary: bytes that are likely to occur in the
+  /// data, the likeliest at its end, which matches can refer to from the start.
+  /// Decompressing needs the same dictionary. Of one longer than the window
+  /// only the end is used.
+  /// {@endtemplate}
   Deflate(List<int> bytes,
       {int level = DeflateLevel.defaultCompression,
       int windowBits = maxWindowBits,
       OutputStream? output,
-      int? inputSize})
+      int? inputSize,
+      List<int>? dictionary})
       : _input = InputMemoryStream(bytes),
         _output = output ?? OutputMemoryStream() {
-    if (_init(level, windowBits: windowBits, inputSize: inputSize)) {
+    if (_init(level,
+        windowBits: windowBits, inputSize: inputSize, dictionary: dictionary)) {
       _deflate(_DeflateFlushMode.finish);
     }
   }
@@ -66,13 +76,17 @@ class Deflate {
   /// the [getBytes] method.
   ///
   /// {@macro archive.deflate_input_size}
+  ///
+  /// {@macro archive.deflate_dictionary}
   Deflate.stream(this._input,
       {int level = DeflateLevel.defaultCompression,
       int windowBits = maxWindowBits,
       OutputStream? output,
-      int? inputSize})
+      int? inputSize,
+      List<int>? dictionary})
       : _output = output ?? OutputMemoryStream() {
-    _init(level, windowBits: windowBits, inputSize: inputSize);
+    _init(level,
+        windowBits: windowBits, inputSize: inputSize, dictionary: dictionary);
     _deflate(_DeflateFlushMode.finish);
   }
 
@@ -115,7 +129,8 @@ class Deflate {
       int windowBits = maxWindowBits,
       int memLevel = defMemLevel,
       int strategy = zDefaultStrategy,
-      int? inputSize}) {
+      int? inputSize,
+      List<int>? dictionary}) {
     if (windowBits == 8) {
       windowBits = 9;
     }
@@ -151,8 +166,9 @@ class Deflate {
       // The literal buffer stays at 1024 or more, so that the header of a
       // dynamic block, a few hundred bytes, still ends before the distances
       // it is laid over
+      final held = inputSize + (dictionary?.length ?? 0);
       var bits = 9;
-      while (bits < windowBits && (1 << bits) <= inputSize + minLookAhead) {
+      while (bits < windowBits && (1 << bits) <= held + minLookAhead) {
         bits++;
       }
       windowBits = bits;
@@ -200,8 +216,31 @@ class Deflate {
 
     _trInit();
     _lmInit();
+    if (dictionary != null) {
+      _setDictionary(dictionary);
+    }
 
     return true;
+  }
+
+  /// Fills the start of the window with the end of [dictionary] and enters its
+  /// strings in the hash table, as if it was input already deflated.
+  void _setDictionary(List<int> dictionary) {
+    final length = min(dictionary.length, _windowSize - minLookAhead);
+    if (length < minMatch) {
+      return;
+    }
+    _window.setRange(0, length, dictionary, dictionary.length - length);
+    _strStart = _blockStart = length;
+    _insertHash =
+        ((_window[0] << _hashShift) ^ (_window[1] & 0xff)) & _hashMask;
+    for (var n = 0; n <= length - minMatch; n++) {
+      _insertHash =
+          ((_insertHash << _hashShift) ^ (_window[n + (minMatch - 1)] & 0xff)) &
+              _hashMask;
+      _prev[n & _windowMask] = _head[_insertHash];
+      _head[_insertHash] = n;
+    }
   }
 
   /// Compress the current input buffer.

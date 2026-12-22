@@ -27,7 +27,7 @@ export 'src/codecs/zip/zip_file.dart' hide zipDecodeBufferSize;
 export 'src/codecs/zip/zip_file_header.dart';
 export 'src/codecs/zip_decoder.dart';
 export 'src/codecs/zip_encoder.dart';
-export 'src/codecs/zlib/_zlib_decoder.dart';
+export 'src/codecs/zlib/_zlib_decoder.dart' hide zlibDecoderFor;
 export 'src/codecs/zlib/deflate.dart';
 export 'src/codecs/zlib/gzip_decoder_web.dart';
 export 'src/codecs/zlib/gzip_encoder_web.dart';

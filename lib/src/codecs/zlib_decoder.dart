@@ -15,7 +15,13 @@ import 'zlib/_zlib_decoder.dart';
 /// If you want to force the use of the Dart implementation, you can use the
 /// [ZLibDecoderWeb] class.
 class ZLibDecoder {
-  const ZLibDecoder();
+  /// The preset dictionary to decode with, or null for none. The header of a
+  /// zlib stream tells whether it was compressed with one, and has its Adler-32:
+  /// a stream that needs another dictionary is reported as damaged. Raw deflate
+  /// data tells neither, so there it is always used and has to be the right one.
+  final List<int>? dictionary;
+
+  const ZLibDecoder({this.dictionary});
 
   /// Decompress the given [bytes] with the ZLib format.
   ///
@@ -35,7 +41,7 @@ class ZLibDecoder {
       bool? throwOnError,
       int? maxOutputSize}) {
     if (maxOutputSize == null) {
-      return platformZLibDecoder.decodeBytes(bytes,
+      return zlibDecoderFor(dictionary).decodeBytes(bytes,
           verify: verify, raw: raw, throwOnError: throwOnError);
     }
     // The limit is often the known size, as for a zip entry, and the 32 KB
@@ -74,11 +80,11 @@ class ZLibDecoder {
       decodeLimited(
           output,
           maxOutputSize,
-          (output) => platformZLibDecoder.decodeStream(input, output,
+          (output) => zlibDecoderFor(dictionary).decodeStream(input, output,
               verify: verify, raw: raw, throwOnError: throwOnError));
 
   /// {@macro archive.decode_lazy}
   InputStream decodeLazy(InputStream input,
           {bool verify = false, bool raw = false}) =>
-      platformZLibDecoder.decodeLazy(input, verify: verify, raw: raw);
+      zlibDecoderFor(dictionary).decodeLazy(input, verify: verify, raw: raw);
 }

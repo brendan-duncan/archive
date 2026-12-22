@@ -1,4 +1,7 @@
 import 'dart:typed_data';
+
+import '../../util/adler32.dart';
+import '../../util/archive_exception.dart';
 import '../../util/input_stream.dart';
 import '../../util/output_memory_stream.dart';
 import '../../util/output_stream.dart';
@@ -15,6 +18,29 @@ int? inflateBufferSize(int compressed) =>
     compressed >= 0 && compressed < OutputMemoryStream.defaultBufferSize ~/ 4
         ? (compressed < 16 ? 64 : compressed * 4)
         : null;
+
+/// Throws unless [dictionary] is the one a zlib header asks for, by the
+/// Adler-32 in [id]
+void checkZlibDictionary(int id, List<int>? dictionary) {
+  if (dictionary == null || dictionary.isEmpty) {
+    throw ArchiveException('zlib stream needs a preset dictionary');
+  }
+  if (getAdler32(dictionary) != id) {
+    throw ArchiveException('zlib stream needs another preset dictionary');
+  }
+}
+
+/// As [checkZlibDictionary], for the [head] of a zlib stream. Does nothing if
+/// that has no whole header with a dictionary id.
+void checkZlibHeadDictionary(Uint8List head, List<int>? dictionary) {
+  if (head.length >= 6 &&
+      head[0] & 0xf == 8 &&
+      head[1] & 0x20 != 0 &&
+      (head[0] * 256 + head[1]) % 31 == 0) {
+    checkZlibDictionary(
+        ByteData.sublistView(head).getUint32(2, Endian.big), dictionary);
+  }
+}
 
 abstract class ZLibDecoderBase {
   const ZLibDecoderBase();

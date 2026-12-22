@@ -9,6 +9,7 @@ import '../../util/input_decode_stream.dart';
 import '../../util/input_stream.dart';
 import '../../util/output_stream.dart';
 import '_output_stream_sink.dart';
+import '_zlib_decoder_base.dart';
 import '_zlib_decoder_io.dart';
 import '_zlib_encoder_base.dart';
 
@@ -41,13 +42,19 @@ class NativeChunkDecoder implements ChunkDecoder {
 
   final bool verify;
 
+  /// The preset dictionary of a zlib stream
+  final List<int>? dictionary;
+
   // dart:io reports wrong Adler-32 and damaged data with one message, so last
   // 4 bytes of zlib stream reach it only at end and we check Adler-32 here
   Uint8List _held = Uint8List(0);
   Uint8List _tail = Uint8List(0);
 
   NativeChunkDecoder(this.input,
-      {required this.gzip, this.raw = false, this.verify = false}) {
+      {required this.gzip,
+      this.raw = false,
+      this.verify = false,
+      this.dictionary}) {
     _sink.adler = verify && _holdsTrailer;
   }
 
@@ -65,9 +72,10 @@ class NativeChunkDecoder implements ChunkDecoder {
       return false;
     }
     _sink.output = output;
-    final codec = _codec ??= (gzip ? GZipCodec() : ZLibCodec(raw: raw))
-        .decoder
-        .startChunkedConversion(_sink);
+    final codec = _codec ??=
+        (gzip ? GZipCodec() : ZLibCodec(raw: raw, dictionary: dictionary))
+            .decoder
+            .startChunkedConversion(_sink);
 
     if (input.isEOS) {
       _closed = true;
@@ -98,6 +106,9 @@ class NativeChunkDecoder implements ChunkDecoder {
     final chunk = input.readBytes(zlibChunkSize).toUint8List();
     if (chunk.isNotEmpty) {
       if (_seen == 0) {
+        if (_holdsTrailer) {
+          checkZlibHeadDictionary(chunk, dictionary);
+        }
         _isGZip = chunk[0] == 0x1f && (chunk.length < 2 || chunk[1] == 0x8b);
       } else if (_seen == 1) {
         _isGZip = _isGZip && chunk[0] == 0x8b;

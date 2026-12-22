@@ -5,6 +5,7 @@ import '../../util/input_decode_stream.dart';
 import '../../util/input_stream.dart';
 import '../../util/output_stream.dart';
 import '_gzip_header.dart';
+import '_zlib_decoder_base.dart';
 import 'gzip_flag.dart';
 import 'inflate.dart';
 
@@ -24,6 +25,10 @@ class InflateChunkDecoder implements ChunkDecoder {
   InflateFormat format;
   final bool verify;
 
+  /// The preset dictionary of a zlib or raw stream
+  final List<int>? dictionary;
+  bool _needsDictionary = false;
+
   Inflate? _inflate;
   int _members = 0;
   int _memberStart = 0;
@@ -32,7 +37,8 @@ class InflateChunkDecoder implements ChunkDecoder {
   OutputStream? _blockOutput;
   int _blockStart = 0;
 
-  InflateChunkDecoder(this.input, this.format, {this.verify = false});
+  InflateChunkDecoder(this.input, this.format,
+      {this.verify = false, this.dictionary});
 
   /// A match in deflate can reach back 32 KB.
   @override
@@ -77,7 +83,11 @@ class InflateChunkDecoder implements ChunkDecoder {
         }
         _memberStart = output.length;
         _check = format == InflateFormat.zlib ? 1 : 0;
-        _inflate = Inflate.lazy(input, output: output);
+        _inflate = Inflate.lazy(input,
+            output: output,
+            dictionary: _needsDictionary || format == InflateFormat.raw
+                ? dictionary
+                : null);
         _state = _State.blocks;
         return true;
 
@@ -198,7 +208,15 @@ class InflateChunkDecoder implements ChunkDecoder {
       throw ArchiveException('Invalid zlib header');
     }
     if (flg & 0x20 != 0) {
-      throw ArchiveException('zlib preset dictionaries are not supported');
+      if (input.length < 4) {
+        throw ArchiveException('Truncated zlib stream');
+      }
+      var id = 0;
+      for (var i = 0; i < 4; i++) {
+        id = id * 256 + input.readByte();
+      }
+      checkZlibDictionary(id, dictionary);
+      _needsDictionary = true;
     }
   }
 }

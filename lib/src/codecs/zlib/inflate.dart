@@ -27,11 +27,20 @@ class Inflate {
   /// If [uncompressedSize] is provided and [output] is not, then the
   /// internal memory buffer will be pre-allocated to that size, reducing the
   /// need to grow the uncompressed data buffer.
+  ///
+  /// {@template archive.inflate_dictionary}
+  /// [dictionary] is the preset dictionary the data was compressed with. Its
+  /// last 32 KB are used.
+  /// {@endtemplate}
   Inflate(List<int> bytes,
-      {OutputStream? output, int? uncompressedSize, bool throwOnError = false})
+      {OutputStream? output,
+      int? uncompressedSize,
+      bool throwOnError = false,
+      List<int>? dictionary})
       : _input = InputMemoryStream(bytes),
         _output = output ?? OutputMemoryStream(size: uncompressedSize),
         _throwOnError = throwOnError {
+    _setDictionary(dictionary);
     _inflate();
   }
 
@@ -42,18 +51,60 @@ class Inflate {
   /// immediately. Instead, you can call the [addBytes] or [addStream] method
   /// to add compressed byte chunks to be decompressed, allowing the compressed
   /// data to be streamed in without being stored entirely in memory.
+  ///
+  /// {@macro archive.inflate_dictionary}
   Inflate.stream(this._input,
-      {OutputStream? output, int? uncompressedSize, bool throwOnError = false})
+      {OutputStream? output,
+      int? uncompressedSize,
+      bool throwOnError = false,
+      List<int>? dictionary})
       : _output = output ?? OutputMemoryStream(size: uncompressedSize),
         _throwOnError = throwOnError {
+    _setDictionary(dictionary);
     _inflate();
   }
 
   /// Set up to decompress [input] into [output] a block at a time with
   /// [inflateBlock], rather than all at once.
-  Inflate.lazy(this._input, {OutputStream? output})
+  ///
+  /// {@macro archive.inflate_dictionary}
+  Inflate.lazy(this._input, {OutputStream? output, List<int>? dictionary})
       : _output = output ?? OutputMemoryStream(),
-        _throwOnError = false;
+        _throwOnError = false {
+    _setDictionary(dictionary);
+  }
+
+  Uint8List? _dictionary;
+
+  // Where in [_output] the data begins that the dictionary comes right before
+  int _dataStart = 0;
+
+  void _setDictionary(List<int>? dictionary) {
+    if (dictionary == null || dictionary.isEmpty) {
+      return;
+    }
+    final length = dictionary.length;
+    _dictionary = Uint8List.fromList(
+        length > _window ? dictionary.sublist(length - _window) : dictionary);
+    _dataStart = _output.length;
+  }
+
+  /// Writes a match that begins in the dictionary, and may run on into the
+  /// data after it. Returns false if it begins before the dictionary.
+  bool _copyFromDictionary(int distance, int count) {
+    final dictionary = _dictionary;
+    final back = distance - (_output.length - _dataStart);
+    if (dictionary == null || distance < 1 || back > dictionary.length) {
+      return false;
+    }
+    final from = dictionary.length - back;
+    final part = count < back ? count : back;
+    _output.writeBytes(Uint8List.sublistView(dictionary, from, from + part));
+    if (count > part) {
+      _output.writeBackReference(distance, count - part);
+    }
+    return true;
+  }
 
   /// Decompresses the next deflate block. Returns false once the final block
   /// has been decompressed. Throws an [ArchiveException] if the data is
@@ -110,6 +161,7 @@ class Inflate {
     _bitBufferLen = 0;
     if (_output is OutputMemoryStream) {
       _output.clear();
+      _dataStart = 0;
     }
 
     final input = _inputStream;
@@ -124,6 +176,11 @@ class Inflate {
       _parseBlock();
       // If it didn't finish reading the block, it will have thrown an exception
       _blockPos = 0;
+      if (_output is OutputMemoryStream) {
+        // Cleared before the next block, which the dictionary is not right
+        // before
+        _dictionary = null;
+      }
     } catch (e) {
       if (!isDecodeDataError(e)) {
         rethrow;
@@ -148,6 +205,7 @@ class Inflate {
     if (sink is! OutputMemoryStream) {
       _sink = sink;
       _output = OutputMemoryStream();
+      _dataStart = 0;
     }
     try {
       while (!_inputStream!.isEOS) {
@@ -429,11 +487,14 @@ class Inflate {
         return -1;
       }
       final distance = _distCodeTable[distCode] + distanceExtra;
-      // A match can only reach back into what has been written. Further is
-      // damage, and would index behind the output, or with a distance of
-      // zero never finish
-      if (distance < 1 || distance > _output.length) {
-        return -1;
+      // A match can only reach back into what has been written, or into the
+      // dictionary before it. Further is damage, and would index behind the
+      // output, or with a distance of zero never finish
+      if (distance < 1 || distance > _output.length - _dataStart) {
+        if (!_copyFromDictionary(distance, codeLength)) {
+          return -1;
+        }
+        continue;
       }
 
       // lz77 decode

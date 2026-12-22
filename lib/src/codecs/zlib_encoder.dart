@@ -12,7 +12,12 @@ import 'zlib/_zlib_encoder.dart';
 /// If you want to force the use of the Dart implementation, you can use the
 /// [ZLibEncoderWeb] class.
 class ZLibEncoder {
-  const ZLibEncoder();
+  /// A preset dictionary, or null for none: bytes that are likely to occur in the
+  /// data, the likeliest at its end. It makes small inputs smaller. Decoding
+  /// needs the same dictionary.
+  final List<int>? dictionary;
+
+  const ZLibEncoder({this.dictionary});
 
   static const maxWindowBits = 15;
 
@@ -21,8 +26,8 @@ class ZLibEncoder {
   /// default.
   Uint8List encodeBytes(List<int> bytes,
           {int? level, int windowBits = maxWindowBits}) =>
-      platformZLibEncoder.encodeBytes(bytes,
-          level: level, windowBits: windowBits);
+      zlibEncoderFor(dictionary)
+          .encodeBytes(bytes, level: level, windowBits: windowBits);
 
   /// Alias for [encodeBytes], kept for backwards compatibility.
   List<int> encode(List<int> bytes,
@@ -34,6 +39,6 @@ class ZLibEncoder {
   /// default.
   void encodeStream(InputStream input, OutputStream output,
           {int? level, int windowBits = maxWindowBits}) =>
-      platformZLibEncoder.encodeStream(input, output,
-          level: level, windowBits: windowBits);
+      zlibEncoderFor(dictionary)
+          .encodeStream(input, output, level: level, windowBits: windowBits);
 }

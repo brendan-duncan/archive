@@ -74,6 +74,21 @@ final inflated = ZLibDecoder().decodeBytes(deflated, raw: true);
 Compression levels are in `DeflateLevel`: `none` (0), `bestSpeed` (1),
 `defaultCompression` (6), `bestCompression` (9).
 
+Small inputs that resemble each other compress better with a preset dictionary,
+bytes that are likely to occur in them, the likeliest at its end. The decoder
+needs the same one:
+
+```dart
+final dictionary = utf8.encode('{"id":,"name":"","status":"active"}');
+final small = ZLibEncoder(dictionary: dictionary).encodeBytes(json);
+final back = ZLibDecoder(dictionary: dictionary).decodeBytes(small);
+```
+
+The zlib header has a checksum of the dictionary. Decoding without it, or with
+another, is reported like damaged data: pass `throwOnError: true` to get an
+`ArchiveException`. Raw deflate data has no header, so there a wrong dictionary
+is not found. `Deflate` and `Inflate` take a `dictionary` too.
+
 ## bzip2
 
 ```dart

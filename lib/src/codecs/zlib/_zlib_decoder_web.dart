@@ -15,11 +15,18 @@ import 'inflate.dart';
 
 const platformZLibDecoder = _ZLibDecoder();
 
+ZLibDecoderBase zlibDecoderFor(List<int>? dictionary) =>
+    dictionary == null || dictionary.isEmpty
+        ? platformZLibDecoder
+        : _ZLibDecoder(dictionary);
+
 /// Decompress data with the zlib format decoder.
 class _ZLibDecoder extends ZLibDecoderBase {
   static const deflate = 8;
 
-  const _ZLibDecoder();
+  final List<int>? _dictionary;
+
+  const _ZLibDecoder([this._dictionary]);
 
   @override
   Uint8List decodeBytes(List<int> data,
@@ -50,7 +57,7 @@ class _ZLibDecoder extends ZLibDecoderBase {
           {bool verify = false, bool raw = false}) =>
       InputDecodeStream(InflateChunkDecoder(
           input, raw ? InflateFormat.raw : InflateFormat.zlib,
-          verify: verify));
+          verify: verify, dictionary: _dictionary));
 
   bool _decode(InputStream input, OutputStream output, bool verify, bool raw) {
     Uint8List? buffer;
@@ -81,6 +88,8 @@ class _ZLibDecoder extends ZLibDecoderBase {
        *    bits [5]    FDICT (preset dictionary)
        *    bits [6, 7] FLEVEL (compression level)
        */
+      // A zlib stream says whether it was compressed with one, raw data cannot
+      var dictionary = raw ? _dictionary : null;
       if (!raw) {
         // Both reads below are unchecked
         if (input.length < 2) {
@@ -111,9 +120,11 @@ class _ZLibDecoder extends ZLibDecoderBase {
         }
 
         if (fdict != 0) {
-          /*dictid =*/ input.readUint32();
-          //throw ArchiveException('FDICT Encoding not currently supported');
-          return false;
+          if (input.length < 4) {
+            return false;
+          }
+          checkZlibDictionary(input.readUint32(), _dictionary);
+          dictionary = _dictionary;
         }
       }
 
@@ -127,7 +138,8 @@ class _ZLibDecoder extends ZLibDecoderBase {
           uncompressedSize: input is InputMemoryStream
               ? inflateBufferSize(input.length)
               : null,
-          throwOnError: true);
+          throwOnError: true,
+          dictionary: dictionary);
       buffer = inflate.getBytes();
       if (direct) {
         // Already in [output], so there is nothing left to write
