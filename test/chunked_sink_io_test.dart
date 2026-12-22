@@ -27,6 +27,34 @@ Uint8List _sample(int size) {
   return data;
 }
 
+/// Counts the bytes [_inner] decodes, whether or not they are delivered yet.
+class _CountingConverter extends ChunkedConverter {
+  final ChunkedConverter _inner;
+  int written = 0;
+
+  _CountingConverter(this._inner);
+
+  @override
+  ByteConversionSink startChunkedConversion(Sink<List<int>> sink) =>
+      _inner.startChunkedConversion(_CountingSink(this, sink));
+}
+
+class _CountingSink implements Sink<List<int>> {
+  final _CountingConverter _counter;
+  final Sink<List<int>> _output;
+
+  _CountingSink(this._counter, this._output);
+
+  @override
+  void add(List<int> data) {
+    _counter.written += data.length;
+    _output.add(data);
+  }
+
+  @override
+  void close() => _output.close();
+}
+
 void main() {
   final sinks = <String, ChunkedSink Function(Sink<List<int>>)>{
     'decoder': (sink) => XzChunkedDecoder(sink),
@@ -306,13 +334,16 @@ void main() {
         final header = (131072 << 3) | 2 | (i == 4095 ? 1 : 0);
         frame.add([header & 0xff, header >> 8 & 0xff, header >> 16, 0x61]);
       }
-      final before = ProcessInfo.currentRss;
+      // What was decoded is counted before the stream buffers it. RSS is shared
+      // by all suites in the runner process, and failed here when others
+      // allocated at the same time
+      final decoder = _CountingConverter(zstdCodec.decoder);
       late StreamSubscription<List<int>> subscription;
       subscription = Stream<List<int>>.value(frame.takeBytes())
-          .transform(zstdCodec.decoder)
+          .transform(decoder)
           .listen((_) => subscription.pause());
       await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(ProcessInfo.currentRss - before, lessThan(128 << 20));
+      expect(decoder.written, inInclusiveRange(1, 1 << 20));
       await subscription.cancel();
     });
   });
