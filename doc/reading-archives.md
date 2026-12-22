@@ -87,6 +87,21 @@ for (final entry in archive) {
 }
 ```
 
+### Split zips
+
+`extractFileToDisk` puts a split archive together when given any of its parts,
+which have to be in one directory. `.zip.001`, `.zip.002` and so on, as 7-Zip
+writes, and `.z01`, `.z02`, ..., `.zip`, as WinZip, WinRAR and `zip -s` write, are
+supported. To read the entries yourself:
+
+```dart
+final input = InputFileStream.fromParts(archivePartPaths('example.zip'));
+final archive = ZipDecoder().decodeStream(input);
+```
+
+On the web, or for parts that are not files, give `InputFileStream.withFileHandle`
+a `MultiPartFileHandle` of a `RamFileHandle` for each part.
+
 ### Unsupported compression methods
 
 Reading an entry compressed with a method the package does not support, such as

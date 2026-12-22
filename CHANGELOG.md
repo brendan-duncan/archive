@@ -10,6 +10,10 @@
 * Added `InputFileStream.openAsync`, which opens a file without blocking the isolate (#169). Reads from the stream are
   still synchronous. Added `FileHandle.openAsync`, `FileHandle.fromRandomAccessFile` for a file that is already open,
   and `FileBuffer.lazy`, which reads nothing until it is first read from.
+* Added split archives (#147). `extractFileToDisk` reads an archive split into `.zip.001`, `.zip.002` and so on, also
+  for tars, and a zip split into `.z01`, `.z02`, ..., `.zip`, given any of the parts. `archivePartPaths` finds them, and
+  `InputFileStream.fromParts` or a `MultiPartFileHandle` reads them for `ZipDecoder`. `ZipFileEncoder.create` and
+  `zipDirectory` take `partSize` to write `.zip.001` and so on.
 * Added `dictionary` to `ZLibEncoder`, `ZLibDecoder`, `ZLibEncoderWeb`, `ZLibDecoderWeb`, `Deflate` and `Inflate`, a
   preset dictionary as `dart:io` has for `ZLibCodec` (#268). `ZLibDecoder` also uses it for raw deflate data, where
   `dart:io` ignores it.

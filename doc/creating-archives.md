@@ -149,6 +149,9 @@ await encoder.close();
   file system entity. It is called with the added directory itself only when
   that directory is empty and would be stored.
 - `ZipFileEncoder(password: ...)` encrypts with AES-256.
+- `partSize:` on `create` and `zipDirectory` splits the zip into files of at most
+  that many bytes, `out.zip.001`, `out.zip.002` and so on. 7-Zip opens them, and put
+  together they are an ordinary zip. `.z01` files cannot be written, only read.
 - Files are read from disk as they are compressed; nothing is held whole in
   memory.
 - `addDirectorySync`, `addFileSync` and `closeSync` are synchronous

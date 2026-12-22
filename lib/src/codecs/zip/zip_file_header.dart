@@ -55,6 +55,7 @@ class ZipFileHeader {
       String? password,
       bool verify = false,
       int prefix = 0,
+      int Function(int disk)? diskStart,
       Encoding? filenameEncoding}) {
     versionMadeBy = input.readUint16();
     versionNeededToExtract = input.readUint16();
@@ -135,6 +136,10 @@ class ZipFileHeader {
           }
         }
       }
+    }
+
+    if (diskStart != null) {
+      localHeaderOffset += diskStart(diskNumberStart);
     }
 
     if (commentLen > 0) {

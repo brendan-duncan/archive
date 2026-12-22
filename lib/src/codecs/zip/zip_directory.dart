@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:math';
 import '../../util/archive_exception.dart';
+import '../../util/input_file_stream.dart';
 import '../../util/input_stream.dart';
+import '../../util/multi_part_file_handle.dart';
 import 'zip_file_header.dart';
 
 /// The internal directory structure for a zip archive, used by [ZipDecoder].
@@ -92,6 +94,8 @@ class ZipDirectory {
     }
 
     _readZip64Data(input);
+    centralDirectoryOffset +=
+        _diskStart(input, diskWithTheStartOfTheCentralDirectory);
 
     var prefix = 0;
     final start = _prefixStart(input);
@@ -137,6 +141,7 @@ class ZipDirectory {
             password: password,
             verify: verify,
             prefix: prefix,
+            diskStart: (disk) => _diskStart(input, disk),
             filenameEncoding: filenameEncoding);
       if (!files) {
         // Drops the reader that would read the entry, and with it the stream.
@@ -149,6 +154,19 @@ class ZipDirectory {
       throw ArchiveException(
           'zip: central directory entry count does not match');
     }
+  }
+
+  /// Where [disk], a part of a split zip, starts in [input]. Offsets in a split
+  /// zip count from the start of a part. In a zip cut into pieces after it was
+  /// written they count from the start of the first, which is disk 0.
+  static int _diskStart(InputStream input, int disk) {
+    if (input is! InputFileStream || input.fileOffset != 0) {
+      return 0;
+    }
+    final parts = input.fileBuffer.file;
+    return parts is MultiPartFileHandle && disk >= 0 && disk < parts.partCount
+        ? parts.partStart(disk)
+        : 0;
   }
 
   // do not accidentally recognize sfx as bad file
@@ -204,8 +222,8 @@ class ZipDirectory {
       return;
     }
 
-    /*final startZip64Disk =*/ zip64.readUint32();
-    var zip64DirOffset = zip64.readUint64();
+    final startZip64Disk = zip64.readUint32();
+    var zip64DirOffset = zip64.readUint64() + _diskStart(input, startZip64Disk);
     /*final numZip64Disks =*/ zip64.readUint32();
 
     final before = locPos - zip64EocdSize;

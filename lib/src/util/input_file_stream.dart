@@ -5,6 +5,7 @@ import 'byte_order.dart';
 import 'file_buffer.dart';
 import 'file_handle.dart';
 import 'input_stream.dart';
+import 'multi_part_file_handle.dart';
 import 'ram_file_handle.dart';
 
 /// Stream in data from a file.
@@ -64,6 +65,30 @@ class InputFileStream extends InputStream {
   }) async {
     return InputFileStream.withFileBuffer(
         FileBuffer.lazy(await FileHandle.openAsync(path),
+            byteOrder: byteOrder, bufferSize: bufferSize),
+        byteOrder: byteOrder);
+  }
+
+  /// Reads the files at [paths], the parts of a split archive in order, as if
+  /// they were one. `archivePartPaths` in `archive_io.dart` finds them.
+  factory InputFileStream.fromParts(
+    List<String> paths, {
+    ByteOrder byteOrder = ByteOrder.littleEndian,
+    int bufferSize = FileBuffer.kDefaultBufferSize,
+  }) {
+    final parts = <FileHandle>[];
+    try {
+      for (final path in paths) {
+        parts.add(FileHandle(path));
+      }
+    } catch (_) {
+      for (final part in parts) {
+        part.closeSync();
+      }
+      rethrow;
+    }
+    return InputFileStream.withFileBuffer(
+        FileBuffer(MultiPartFileHandle(parts),
             byteOrder: byteOrder, bufferSize: bufferSize),
         byteOrder: byteOrder);
   }

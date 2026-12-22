@@ -18,6 +18,7 @@ import '../util/decode_guard.dart';
 import '../util/input_file_stream.dart';
 import '../util/input_stream.dart';
 import '_entry_writer.dart';
+import 'archive_part_paths.dart';
 
 /// Writes the entries of [archive] into [outputPath]
 ///
@@ -95,6 +96,11 @@ String getInputExtension(String inputPath) {
 ///
 /// {@macro archive.verify_throw_on_error}
 ///
+/// An archive split into several files is read whole if [inputPath] is one of
+/// them, see [archivePartPaths]. A part missing after `.z01` throws
+/// [FileSystemException]. Numbered parts do not say how many there are, so with
+/// one of them missing the archive is read as one that is cut short.
+///
 /// If neither option is specified, damaged or incomplete entries are skipped,
 /// and only complete ones are extracted
 ///
@@ -120,7 +126,14 @@ Future<void> extractFileToDisk(String inputPath, String outputPath,
     bool allowAbsoluteSymlinks = false,
     int? maxSize}) async {
   final strict = throwOnError ?? verify;
-  final archivePath = inputPath;
+  final parts = archivePartPaths(inputPath);
+  // The last part of a split zip has its name, and a numbered one has its own
+  // after that of the archive
+  final split = parts.length > 1;
+  final splitZip = split && parts.last.toLowerCase().endsWith('.zip');
+  final archivePath = splitZip ? parts.last : withoutPartNumber(inputPath);
+  InputFileStream openInput() =>
+      split ? InputFileStream.fromParts(parts) : InputFileStream(inputPath);
 
   const String extensionMsg =
       '.tar.gz, .tgz, .tar.bz2, .tbz, .tar.xz, .txz, .tar.zst, .tzst, .tar '
@@ -134,7 +147,7 @@ Future<void> extractFileToDisk(String inputPath, String outputPath,
   RandomAccessFile? raf;
   Uint8List headerBytes;
   try {
-    raf = await File(inputPath).open(mode: FileMode.read);
+    raf = await File(parts.first).open(mode: FileMode.read);
     headerBytes = await raf.read(CodecsRecognizer.headerBytes);
   } catch (_) {
     headerBytes = Uint8List(0);
@@ -146,7 +159,9 @@ Future<void> extractFileToDisk(String inputPath, String outputPath,
     }
   }
 
-  ArchiveFormat recognized = CodecsRecognizer.recognize(headerBytes);
+  // The first part of a split zip starts with a signature of its own
+  ArchiveFormat recognized =
+      splitZip ? ArchiveFormat.zip : CodecsRecognizer.recognize(headerBytes);
   if (recognized == ArchiveFormat.unknown) {
     for (final ArchiveFormat format in ArchiveFormat.values) {
       final ArchiveExtension? aExt = CodecsRecognizer.extensionOf(format);
@@ -187,7 +202,7 @@ Future<void> extractFileToDisk(String inputPath, String outputPath,
   InputStream? toClose;
   try {
     if (lazy != null || recognized == ArchiveFormat.tar) {
-      final input = InputFileStream(inputPath);
+      final input = openInput();
       toClose = input;
       final writer = EntryWriter(outputPath,
           bufferSize: bufferSize,
@@ -255,7 +270,7 @@ Future<void> extractFileToDisk(String inputPath, String outputPath,
 
     Archive archive;
     if (recognized == ArchiveFormat.zip) {
-      final input = InputFileStream(archivePath);
+      final input = openInput();
       toClose = input;
       archive = ZipDecoder().decodeStream(input,
           verify: verify, throwOnError: strict, password: password);

@@ -60,6 +60,7 @@ export 'src/util/input_decode_stream.dart';
 export 'src/util/input_file_stream.dart';
 export 'src/util/input_memory_stream.dart';
 export 'src/util/input_stream.dart';
+export 'src/util/multi_part_file_handle.dart';
 export 'src/util/output_file_stream.dart';
 export 'src/util/output_memory_stream.dart';
 export 'src/util/output_stream.dart';

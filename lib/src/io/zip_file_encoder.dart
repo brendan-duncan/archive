@@ -9,11 +9,13 @@ import '../util/_file_handle_io.dart';
 import '../util/input_file_stream.dart';
 import '../util/output_file_stream.dart';
 import '_disk_mode.dart';
+import '_part_file_writer.dart';
 import 'zip_file_progress.dart';
 
 class ZipFileEncoder {
   late OutputFileStream _output;
   late ZipEncoder _encoder;
+  PartFileWriter? _parts;
   int? _level;
   final String? password;
 
@@ -23,15 +25,19 @@ class ZipFileEncoder {
   ZipFileEncoder({this.password});
 
   /// Zips a [dir] to a Zip file asynchronously.
+  ///
+  /// {@macro ZipFileEncoder.partSize}
   Future<void> zipDirectory(Directory dir,
       {String? filename,
       int? level,
       bool followLinks = true,
       void Function(double)? onProgress,
       DateTime? modified,
-      ZipFileProgress? filter}) async {
+      ZipFileProgress? filter,
+      int? partSize}) async {
     final outputPath = _composeZipDirectoryPath(dir: dir, filename: filename);
-    create(outputPath, level: level ??= gzip, modified: modified);
+    create(outputPath,
+        level: level ??= gzip, modified: modified, partSize: partSize);
 
     // A callback that throws keeps a valid zip of the entries added before it,
     // as cancel does. Any other failure deletes the incomplete zip, as
@@ -67,7 +73,12 @@ class ZipFileEncoder {
           await _output.close();
         } catch (_) {}
         try {
-          await File(outputPath).delete();
+          final parts = _parts;
+          if (parts != null) {
+            parts.deleteSync();
+          } else {
+            await File(outputPath).delete();
+          }
         } catch (_) {}
       }
       rethrow;
@@ -108,9 +119,24 @@ class ZipFileEncoder {
 
   void open(String zipPath) => create(zipPath);
 
-  void create(String zipPath, {int? level, DateTime? modified}) {
-    createWithStream(OutputFileStream(zipPath),
+  /// Creates the zip at [zipPath].
+  ///
+  /// {@template ZipFileEncoder.partSize}
+  /// With [partSize] the zip is split into files of at most that many bytes,
+  /// named as the zip with `.001`, `.002` and so on after it, as 7-Zip does. Put
+  /// together they are the zip. Later parts left from an earlier zip at the same
+  /// path are deleted.
+  /// {@endtemplate}
+  void create(String zipPath, {int? level, DateTime? modified, int? partSize}) {
+    if (partSize == null) {
+      createWithStream(OutputFileStream(zipPath),
+          level: level, modified: modified);
+      return;
+    }
+    final parts = PartFileWriter(zipPath, partSize);
+    createWithStream(OutputFileStream.withFileHandle(parts),
         level: level, modified: modified);
+    _parts = parts;
   }
 
   void createWithStream(
@@ -119,6 +145,7 @@ class ZipFileEncoder {
     DateTime? modified,
   }) {
     _output = outputFileStream;
+    _parts = null;
     _level = level;
     // Without streamed ZipEncoder compressed each deflated entry into memory:
     // 1042 MB for 920 MB file at level 1, 667 MB at level 6. With streamed it
