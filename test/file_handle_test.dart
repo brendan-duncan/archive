@@ -40,6 +40,38 @@ void main() {
       expect(fh.position, equals(110));
     });
 
+    test('reads and writes longer than one piece', () {
+      final dir = Directory.systemTemp.createTempSync('archive-handle-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/large.bin';
+      final data = Uint8List((5 << 20) ~/ 2 + 7);
+      for (var i = 0; i < data.length; i++) {
+        data[i] = (i * 31 + (i >> 9)) & 0xff;
+      }
+
+      final out = FileHandle(path, mode: FileAccess.write);
+      out.writeFromSync(data, 3, 200000);
+      expect(out.position, 199997);
+      out.writeFromSync(data, 200000);
+      expect(out.position, data.length - 3);
+      out.writeFromSync(data, 5, 5);
+      expect(
+          () => out.writeFromSync(data, 5, data.length + 1), throwsRangeError);
+      expect(out.position, data.length - 3);
+      out.closeSync();
+      expect(File(path).readAsBytesSync(), Uint8List.sublistView(data, 3));
+
+      // Longer than the file, so the last piece is short
+      final buffer = Uint8List(data.length + 10);
+      final input = FileHandle(path);
+      expect(input.readInto(buffer), data.length - 3);
+      expect(input.position, data.length - 3);
+      expect(Uint8List.sublistView(buffer, 0, data.length - 3),
+          Uint8List.sublistView(data, 3));
+      expect(input.readInto(buffer), 0);
+      input.closeSync();
+    });
+
     test('readInto', () async {
       final fh = FileHandle(testPath);
       final bytes = Uint8List(10);

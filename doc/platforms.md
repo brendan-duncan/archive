@@ -32,6 +32,34 @@ Unix permissions on macOS, Linux and Android.
 `XZDecoder` can decode a multi-block `.xz` on several isolates; see
 [compression](compression.md#multithreaded-xz-decoding).
 
+## Flutter on mobile
+
+`extractFileToDisk`, `extractArchiveToDisk` and every decoder and encoder do
+their work synchronously, also those that return a `Future`. Called on the UI
+isolate they freeze the app until they are done, so run them in another one:
+
+```dart
+await Isolate.run(() => extractFileToDisk(zipPath, outputPath));
+```
+
+Time to extract 100 MB of text on a Pixel 8 Pro (release build), and the
+memory it took on top of the app's own:
+
+| | Time | Memory |
+|---|---|---|
+| `.tar.zst` | 0.4 s | 9 MB |
+| `.zip` | 0.5 s | 24 MB |
+| `.tar.gz` | 0.6 s | 20 MB |
+| `.tar.xz` | 2.1 s | 25 MB |
+| `.zip` with an AES password | 2.5 s | 17 MB |
+| `.tar.bz2` | 8.5 s | 24 MB |
+
+- Extract to files, or use `writeContent` with an `OutputFileStream`.
+  `readBytes()` and `content` hold the whole entry: 119 MB for a 100 MB one.
+- Pass `maxSize` for archives you did not make, and lower `memoryBudget`
+  (1 GB by default) for multithreaded xz and zstd, since a phone ends an app
+  that takes too much memory.
+
 ## Web: JavaScript and WebAssembly
 
 Import `package:archive/archive.dart` only. `archive_io.dart` imports

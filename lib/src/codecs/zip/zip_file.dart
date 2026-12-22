@@ -11,6 +11,7 @@ import '../../util/crc32.dart';
 import '../../util/decode_guard.dart';
 import '../../util/file_content.dart';
 import '../../util/input_decode_stream.dart';
+import '../../util/input_file_stream.dart';
 import '../../util/input_memory_stream.dart';
 import '../../util/input_stream.dart';
 import '../../util/output_memory_stream.dart';
@@ -48,11 +49,12 @@ const _compressionTypes = <int, CompressionType>{
 };
 
 /// A declared size is a claim, and a zip64 one over 2^63 reads as negative.
-/// Deflate expands a byte to at most 1032, so no more than that is allocated
-/// up front, and never more than 500 MB
+/// No more than 8 times the compressed size is allocated up front, a ratio most
+/// data stays under, and never more than 500 MB. The buffer grows past that as
+/// the data turns out to need it
 int? zipDecodeBufferSize(int uncompressedSize, int compressedSize) {
   const maxDecodeBufferSize = 500 * 1024 * 1024;
-  final bound = compressedSize * 1032;
+  final bound = compressedSize * 8;
   final size = uncompressedSize < bound ? uncompressedSize : bound;
   if (size <= 0) {
     return null;
@@ -597,25 +599,29 @@ class ZipFile extends FileContent {
     }
     _checkMethod();
 
-    const maxDecodeBufferSize = 500 * 1024 * 1024; // 500MB
-
     if (compressionMethod == CompressionType.deflate) {
       final savePos = _rawContent!.position;
+      final compressedLength = _rawContent!.length;
       late Uint8List content;
-      if (_rawContent!.length <= maxDecodeBufferSize) {
+      if (compressedLength <= _maxWholeInput ||
+          (_rawContent is! InputFileStream &&
+              _rawContent is! InputMemoryStream)) {
         final compressed = _rawContent!.toUint8List();
         // Raw deflate has no checksum of its own, zip checks CRC32
         // in _checkCrc32
         content = _exact(ZLibDecoder().decodeBytes(compressed,
             raw: true, throwOnError: true, maxOutputSize: _outputLimit));
       } else {
+        // Reading the compressed data whole and growing the output by doubling
+        // held 205 MB for a 100 MB entry on a Pixel 8 Pro, against 119 MB, took
+        // a third longer, and the large copies held up the other isolates
         final decompress = OutputMemoryStream(
-            size: zipDecodeBufferSize(uncompressedSize, _rawContent!.length));
+            size: zipDecodeBufferSize(uncompressedSize, compressedLength));
         // Raw deflate has no checksum of its own, zip checks CRC32
         // in _checkCrc32
         ZLibDecoder().decodeStream(_rawContent!, decompress,
             raw: true, throwOnError: true, maxOutputSize: _outputLimit);
-        content = decompress.getBytes();
+        content = _exact(decompress.getBytes());
       }
       _rawContent!.setPosition(savePos);
       return InputMemoryStream(content);
@@ -656,6 +662,10 @@ class ZipFile extends FileContent {
   }
 
   static const _maxVerifyBufferSize = 1 << 20;
+
+  // Compressed data up to this size is read whole. Streaming gains nothing
+  // there, as it is one piece for the native zlib
+  static const _maxWholeInput = 64 * 1024;
 
   // A small entry gets a buffer of its declared size, not the 32 KB default
   OutputMemoryStream _sizedOutput() => OutputMemoryStream(

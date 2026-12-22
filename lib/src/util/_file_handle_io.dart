@@ -1,8 +1,17 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'abstract_file_handle.dart';
 import 'file_access.dart';
+
+// A 100 MB read on a Pixel 8 Pro held 200 MB in one piece, 172 MB in pieces of
+// 4 MB and 134 MB in pieces of 1 MB, which were also the fastest of the pieces
+const _maxRead = 1024 * 1024;
+
+// Writing 4 GB on a Pixel 8 Pro held up another isolate for more than 24 ms 20
+// times with writes of 1 MB and 8 times with 64 KB, in the same total time
+const _maxWrite = 64 * 1024;
 
 class FileHandle extends AbstractFileHandle {
   final String _path;
@@ -87,11 +96,21 @@ class FileHandle extends AbstractFileHandle {
     }
     // readIntoSync holds on to the buffer for the whole system call, and until
     // it returns no isolate of the group can stop for a garbage collection,
-    // a Flutter UI isolate included. readSync reads into memory of its own
-    final bytes = _file!.readSync(length ?? buffer.length);
-    buffer.setRange(0, bytes.length, bytes);
-    _position += bytes.length;
-    return bytes.length;
+    // a Flutter UI isolate included. readSync reads into memory of its own.
+    // In pieces, since a file read whole in one call was held twice
+    final want = length ?? buffer.length;
+    var total = 0;
+    while (total < want) {
+      final size = min(want - total, _maxRead);
+      final bytes = _file!.readSync(size);
+      buffer.setRange(total, total + bytes.length, bytes);
+      total += bytes.length;
+      _position += bytes.length;
+      if (bytes.length < size) {
+        break;
+      }
+    }
+    return total;
   }
 
   @override
@@ -99,13 +118,16 @@ class FileHandle extends AbstractFileHandle {
     if (_file == null) {
       open();
     }
-    final int size;
-    if (end == null) {
-      size = buffer.length;
-    } else {
-      size = end - start;
+    // writeFromSync holds on to the buffer as readIntoSync does, and dart:io has
+    // no write that does not. In pieces a garbage collection waits for one of
+    // them at most, not for the whole buffer
+    end ??= buffer.length;
+    RangeError.checkValidRange(start, end, buffer.length);
+    while (start < end) {
+      final to = min(start + _maxWrite, end);
+      _file!.writeFromSync(buffer, start, to);
+      _position += to - start;
+      start = to;
     }
-    _file!.writeFromSync(buffer, start, end);
-    _position += size;
   }
 }

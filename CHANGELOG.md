@@ -12,6 +12,11 @@
   Linux and macOS keeps its permissions (#58, #159, #450).
 * `ZipFileEncoder`, `TarFileEncoder` and `createArchiveFromDirectory` on Windows store 0644 for a file, and 0755 for a
   directory or an `.exe`, rather than the 0666 and 0777 that `dart:io` reports there. A read-only file keeps 0444.
+* Reading a file no longer stops garbage collection in the other isolates while the system call runs, which froze a
+  Flutter UI for as long as a slow read in a background isolate took (#449). Writes are made in 64 KB pieces, so they
+  hold it up for less time.
+* `ArchiveFile.readBytes`, `content` and `getContent` of a deflated zip entry over 64 KB compressed take less memory
+  and time: 119 MB rather than 205 MB, and 0.55 s rather than 0.75 s, for a 100 MB entry on a Pixel 8 Pro.
 
 # 4.7.1
 

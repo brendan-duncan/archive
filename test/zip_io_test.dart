@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
@@ -13,11 +14,46 @@ import 'package:test/test.dart';
 // 64-bit literals do not compile under dart2js, so these stay out of
 // zip_test.dart, which also runs on the web
 void main() {
+  test('large deflated entries are read whole from file and memory', () {
+    final temp = Directory.systemTemp.createTempSync('archive-zip-load-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final random = Random(1);
+    // Of the second, over 8 times its compressed size, only part of the buffer
+    // is allocated up front
+    final contents = {
+      'random':
+          Uint8List.fromList(List.generate(300000, (_) => random.nextInt(256))),
+      'zeros': Uint8List(100 << 20)..[99 << 20] = 1,
+    };
+    final archive = Archive();
+    contents
+        .forEach((name, bytes) => archive.add(ArchiveFile.bytes(name, bytes)));
+    final zip = ZipEncoder().encodeBytes(archive);
+    final file = File(p.join(temp.path, 'a.zip'))..writeAsBytesSync(zip);
+
+    final input = InputFileStream(file.path);
+    for (final back in [
+      ZipDecoder().decodeStream(input, verify: true),
+      ZipDecoder().decodeBytes(zip, verify: true),
+    ]) {
+      for (final entry in back) {
+        final expected = contents[entry.name]!;
+        // Twice, since the first read has to leave the input where it was
+        for (var i = 0; i < 2; i++) {
+          final bytes = entry.rawContent!.readBytes();
+          expect(bytes.length, expected.length);
+          expect(getCrc32(bytes), getCrc32(expected));
+        }
+      }
+    }
+    input.closeSync();
+  });
+
   test('a zip entry presizes only what its data could decode to', () {
     // A zip64 size over 2^63 reads as negative
     expect(zipDecodeBufferSize(-1, 600 << 20), isNull);
     expect(zipDecodeBufferSize(0, 600 << 20), isNull);
-    expect(zipDecodeBufferSize(1 << 40, 100), 100 * 1032);
+    expect(zipDecodeBufferSize(1 << 40, 100), 100 * 8);
     expect(zipDecodeBufferSize(1 << 40, 600 << 20), 500 << 20);
     expect(zipDecodeBufferSize(700 << 20, 600 << 20), 500 << 20);
     expect(zipDecodeBufferSize(1000, 600 << 20), 1000);
