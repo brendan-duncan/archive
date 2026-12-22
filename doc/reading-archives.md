@@ -39,6 +39,10 @@ if (readme != null) {
 await input.close();
 ```
 
+`InputFileStream` opens the file synchronously. Use
+`await InputFileStream.openAsync('example.zip')` to open it without blocking the
+isolate; reading and decoding are synchronous either way.
+
 Use `ZipDecoder().decodeBytes(bytes)` when the zip is already in memory.
 Both forms take an optional `callback`, called with each entry as the
 directory is read, and `password`.

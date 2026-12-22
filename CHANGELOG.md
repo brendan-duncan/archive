@@ -7,6 +7,9 @@
 * `ZipFileEncoder.addFile` and `addFileSync`, `TarFileEncoder.addFile` and `createArchiveFromDirectory` read the `File`
   they are given instead of opening its path again, so a `File` of a `MemoryFileSystem` works (#215). Added
   `FileHandle.fromFile`.
+* Added `InputFileStream.openAsync`, which opens a file without blocking the isolate (#169). Reads from the stream are
+  still synchronous. Added `FileHandle.openAsync`, `FileHandle.fromRandomAccessFile` for a file that is already open,
+  and `FileBuffer.lazy`, which reads nothing until it is first read from.
 * `ZipDecoder` sets `Archive.comment` and `ArchiveFile.comment` from the zip (#80, #445). Encoding a decoded archive
   again now writes its comments, which were dropped before. It throws if a comment cannot be represented in the
   encoder's `filenameEncoding` or is longer than 65535 bytes in it. Set the comment to null to drop it.

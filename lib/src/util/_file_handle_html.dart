@@ -5,6 +5,27 @@ import 'file_access.dart';
 class FileHandle extends AbstractFileHandle {
   FileHandle(String path, {FileAccess mode = FileAccess.read});
 
+  // The analyzer resolves FileHandle to this class, also for code that runs
+  // where there is dart:io, so the constructors that take its types are
+  // declared here too
+
+  /// Opens a dart:io `File` itself rather than its path, so one that is not on
+  /// the disk, such as one of a `MemoryFileSystem`, can be used. Throws
+  /// [UnsupportedError] on the web.
+  FileHandle.fromFile(Object file, {FileAccess mode = FileAccess.read}) {
+    throw UnsupportedError('There is no file system on the web');
+  }
+
+  /// Reads from a dart:io `RandomAccessFile`, which is already open. The handle
+  /// takes it over, and closes it when it is closed itself. Throws
+  /// [UnsupportedError] on the web.
+  FileHandle.fromRandomAccessFile(Object file) {
+    throw UnsupportedError('There is no file system on the web');
+  }
+
+  /// Opens the file at [path] for reading without blocking the isolate.
+  static Future<FileHandle> openAsync(String path) async => FileHandle(path);
+
   /// The current read/write position pf the file.
   @override
   int get position => 0;

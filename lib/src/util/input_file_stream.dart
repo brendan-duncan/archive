@@ -52,6 +52,22 @@ class InputFileStream extends InputStream {
         byteOrder: byteOrder);
   }
 
+  /// Opens the file at [path] without blocking the isolate, where the
+  /// constructor opens it, and reads the start of it, synchronously.
+  ///
+  /// Only opening is asynchronous: the stream reads synchronously, starting
+  /// with the first read from it.
+  static Future<InputFileStream> openAsync(
+    String path, {
+    ByteOrder byteOrder = ByteOrder.littleEndian,
+    int bufferSize = FileBuffer.kDefaultBufferSize,
+  }) async {
+    return InputFileStream.withFileBuffer(
+        FileBuffer.lazy(await FileHandle.openAsync(path),
+            byteOrder: byteOrder, bufferSize: bufferSize),
+        byteOrder: byteOrder);
+  }
+
   static Future<InputFileStream> asRamFile(
       Stream<Uint8List> stream, int fileLength,
       {ByteOrder byteOrder = ByteOrder.littleEndian}) async {

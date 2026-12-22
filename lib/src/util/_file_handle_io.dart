@@ -35,6 +35,26 @@ class FileHandle extends AbstractFileHandle {
     }
   }
 
+  /// Reads from [file], which is already open. The handle takes it over, and
+  /// closes it when it is closed itself. Not available on the web.
+  FileHandle.fromRandomAccessFile(RandomAccessFile file)
+      : this._opened(
+            File(file.path), file, file.positionSync(), file.lengthSync());
+
+  FileHandle._opened(this._source, this._file, this._position, this._length);
+
+  /// Opens the file at [path] for reading without blocking the isolate.
+  static Future<FileHandle> openAsync(String path) async {
+    final source = File(path);
+    final file = await source.open();
+    try {
+      return FileHandle._opened(source, file, 0, await file.length());
+    } catch (_) {
+      await file.close();
+      rethrow;
+    }
+  }
+
   @override
   bool open({FileAccess mode = FileAccess.read}) {
     if (_file != null) {

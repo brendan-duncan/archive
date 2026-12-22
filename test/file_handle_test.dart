@@ -9,6 +9,62 @@ import 'package:test/test.dart';
 
 import '_test_util.dart';
 
+/// A file that fails on any synchronous call before `raf.allowSync` is set.
+class _AsyncOnlyFile implements File {
+  final File _data;
+  _AsyncOnlyRaf? raf;
+
+  _AsyncOnlyFile(this._data);
+
+  @override
+  String get path => _data.path;
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async =>
+      raf = _AsyncOnlyRaf(await _data.open(mode: mode));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _AsyncOnlyRaf implements RandomAccessFile {
+  final RandomAccessFile _data;
+  bool allowSync = false;
+  bool closed = false;
+
+  _AsyncOnlyRaf(this._data);
+
+  void _sync() {
+    if (!allowSync) {
+      throw StateError('synchronous call');
+    }
+  }
+
+  @override
+  Future<int> length() => _data.length();
+
+  @override
+  void setPositionSync(int position) {
+    _sync();
+    _data.setPositionSync(position);
+  }
+
+  @override
+  Uint8List readSync(int count) {
+    _sync();
+    return _data.readSync(count);
+  }
+
+  @override
+  Future<void> close() {
+    closed = true;
+    return _data.close();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   final testData = Uint8List(120);
   for (var i = 0; i < testData.length; ++i) {
@@ -25,6 +81,67 @@ void main() {
       expect(fh.isOpen, true);
       await fh.close();
       expect(fh.isOpen, false);
+    });
+
+    test('openAsync makes no synchronous call until the first read', () async {
+      final file = _AsyncOnlyFile(File(testPath));
+      final input = await IOOverrides.runZoned(
+          () => InputFileStream.openAsync(testPath,
+              byteOrder: ByteOrder.bigEndian, bufferSize: 16),
+          createFile: (_) => file);
+      expect(input.length, testData.length);
+      expect(() => input.readByte(), throwsStateError);
+      file.raf!.allowSync = true;
+      input.reset();
+      expect(input.readUint16(), 0x0001);
+      expect(input.readBytes(50).toUint8List(), testData.sublist(2, 52));
+      expect(input.toUint8List(), testData.sublist(52));
+      await input.close();
+      expect(file.raf!.closed, isTrue);
+    });
+
+    test('openAsync of a missing file fails its future', () async {
+      await expectLater(InputFileStream.openAsync('$testOutputPath/missing'),
+          throwsA(isA<FileSystemException>()));
+    });
+
+    test('openAsync decodes a zip and an empty file', () async {
+      final dir = Directory.systemTemp.createTempSync('archive-async-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final zip = File('${dir.path}/a.zip')
+        ..writeAsBytesSync(ZipEncoder()
+            .encodeBytes(Archive()..add(ArchiveFile.bytes('a', testData))));
+      final input = await InputFileStream.openAsync(zip.path);
+      final archive = ZipDecoder().decodeStream(input, verify: true);
+      expect(archive.single.content, testData);
+      await input.close();
+
+      final empty = File('${dir.path}/empty')..createSync();
+      final none = await InputFileStream.openAsync(empty.path);
+      expect(none.isEOS, isTrue);
+      expect(none.readByte(), 0);
+      expect(none.toUint8List(), isEmpty);
+      await none.close();
+    });
+
+    test('fromFile reads the file', () async {
+      final input =
+          InputFileStream.withFileHandle(FileHandle.fromFile(File(testPath)));
+      expect(input.toUint8List(), testData);
+      await input.close();
+    });
+
+    test('fromRandomAccessFile reads an open file and closes it', () async {
+      final raf = await File(testPath).open();
+      // The handle must not take the file to be at its start
+      await raf.setPosition(30);
+      final handle = FileHandle.fromRandomAccessFile(raf);
+      expect(handle.position, 30);
+      final input = InputFileStream.withFileHandle(handle);
+      expect(input.toUint8List(), testData);
+      await input.close();
+      expect(handle.isOpen, isFalse);
+      expect(raf.lengthSync, throwsA(isA<FileSystemException>()));
     });
 
     test('length', () async {

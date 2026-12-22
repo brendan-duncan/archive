@@ -50,6 +50,22 @@ class FileBuffer {
     this.byteOrder = ByteOrder.littleEndian,
     int bufferSize = kDefaultBufferSize,
   }) {
+    _init(bufferSize);
+    _buffer = Uint8List(_bufferSize);
+    _readBuffer(0);
+  }
+
+  /// Create a FileBuffer that does not read from [file] until it is first read
+  /// from itself, where the default constructor fills the buffer.
+  FileBuffer.lazy(
+    this.file, {
+    this.byteOrder = ByteOrder.littleEndian,
+    int bufferSize = kDefaultBufferSize,
+  }) {
+    _init(bufferSize);
+  }
+
+  void _init(int bufferSize) {
     if (!file.isOpen) {
       file.open();
     }
@@ -60,8 +76,6 @@ class FileBuffer {
       min(bufferSize, _fileSize),
       kMinBufferSize,
     );
-    _buffer = Uint8List(_bufferSize);
-    _readBuffer(0);
   }
 
   FileBuffer.from(FileBuffer other, {int? bufferSize})
