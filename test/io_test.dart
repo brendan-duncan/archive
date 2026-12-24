@@ -743,6 +743,17 @@ void main() {
     expect(archive2.length, equals(4));
   });
 
+  test('createArchiveFromDirectory separates names with slashes', () async {
+    final dir = Directory.systemTemp.createTempSync('archive-from-dir-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File(p.join(dir.path, 'sub', 'dir', 'a.txt')).createSync(recursive: true);
+
+    final archive = createArchiveFromDirectory(dir, includeDirName: false);
+    expect(archive.map((file) => file.name),
+        unorderedEquals(['sub/', 'sub/dir/', 'sub/dir/a.txt']));
+    await archive.clear();
+  });
+
   _testInputFileStream('file close', (ifsConstructor) async {
     final testPath = p.join(testOutputPath, 'test2.bin');
     final testData = Uint8List(120);

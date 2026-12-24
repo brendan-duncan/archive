@@ -57,8 +57,7 @@ void main() {
 
     final archive = TarDecoder().decodeBytes(File(output).readAsBytesSync());
     expect(archive.findFile('source/a.txt')?.readBytes(), 'alpha'.codeUnits);
-    expect(archive.findFile('source/${p.join('sub', 'b.txt')}')?.readBytes(),
-        'beta'.codeUnits);
+    expect(archive.findFile('source/sub/b.txt')?.readBytes(), 'beta'.codeUnits);
   });
 
   test('addDirectory preserves empty named directories', () async {
