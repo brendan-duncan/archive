@@ -271,6 +271,28 @@ void main() {
       }
     });
 
+    test('a false part count does not make a long list', () {
+      final zip = ZipEncoder().encodeBytes(
+          Archive()..add(ArchiveFile.bytes('a', contents['stored.bin']!)));
+      final end = zip.length - 22;
+      final zip64 = ByteData(76)
+        ..setUint32(0, 0x06064b50, Endian.little)
+        ..setUint64(4, 44, Endian.little)
+        ..setUint32(16, 0xfffffffe, Endian.little)
+        ..setUint32(56, 0x07064b50, Endian.little)
+        ..setUint64(64, end, Endian.little);
+      final path = p.join(dir.path, 'a.zip');
+      File(path).writeAsBytesSync([
+        ...zip.sublist(0, end),
+        ...zip64.buffer.asUint8List(),
+        ...zip.sublist(end),
+      ]);
+      File(p.join(dir.path, 'a.z01')).writeAsBytesSync([1]);
+      expect(archivePartPaths(path), [
+        for (final z in ['z01', 'z02', 'zip']) p.join(dir.path, 'a.$z')
+      ]);
+    });
+
     test('ZipFileEncoder writes parts that are read back', () async {
       final path = p.join(dir.path, 'made', 'a.zip');
       Future<int> write(int partSize) async {

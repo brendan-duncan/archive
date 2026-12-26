@@ -10,6 +10,10 @@ import '../util/input_memory_stream.dart';
 import '../util/input_stream.dart';
 import 'zip/zip_directory.dart';
 
+/// The most a symbolic link's target may hold. Linux allows 4096 bytes and
+/// Windows 32767 characters
+const _maxLinkTarget = 64 * 1024;
+
 int _dosSeconds(int date, int time) =>
     DateTime(((date >> 9) & 0x7f) + 1980, (date >> 5) & 0x0f, date & 0x1f,
             (time >> 11) & 0x1f, (time >> 5) & 0x3f, (time << 1) & 0x3e)
@@ -160,6 +164,13 @@ class ZipDecoder {
       if (zfh.versionMadeBy >> 8 == 3) {
         final fileType = entry.mode & 0xf000;
         if (fileType == 0xa000) {
+          // Read here, before the caller can check the size of the entry
+          if (zf.uncompressedSize < 0 ||
+              zf.uncompressedSize > _maxLinkTarget ||
+              zf.length > _maxLinkTarget) {
+            throw ArchiveLimitException('zip: link target of $filename is '
+                'larger than the $_maxLinkTarget bytes allowed');
+          }
           final f = ArchiveFile.file(filename, zf.uncompressedSize, zf);
           f.compression = zf.compressionMethod;
           final bytes = f.readBytes();

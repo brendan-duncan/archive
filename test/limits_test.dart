@@ -123,4 +123,122 @@ void main() {
       });
     }
   });
+
+  // Built by hand: ZipEncoder writes neither LZMA nor a false size
+  Uint8List zip(List<int> data,
+      {required int method, required int size, int crc = 0, int mode = 0}) {
+    final local = ByteData(31)
+      ..setUint32(0, 0x04034b50, Endian.little)
+      ..setUint16(8, method, Endian.little)
+      ..setUint32(14, crc, Endian.little)
+      ..setUint32(18, data.length, Endian.little)
+      ..setUint32(22, size, Endian.little)
+      ..setUint16(26, 1, Endian.little)
+      ..setUint8(30, 0x61);
+    final central = ByteData(47)
+      ..setUint32(0, 0x02014b50, Endian.little)
+      ..setUint16(4, 3 << 8, Endian.little)
+      ..setUint16(10, method, Endian.little)
+      ..setUint32(16, crc, Endian.little)
+      ..setUint32(20, data.length, Endian.little)
+      ..setUint32(24, size, Endian.little)
+      ..setUint16(28, 1, Endian.little)
+      ..setUint32(38, mode << 16, Endian.little)
+      ..setUint8(46, 0x61);
+    final end = ByteData(22)
+      ..setUint32(0, 0x06054b50, Endian.little)
+      ..setUint16(8, 1, Endian.little)
+      ..setUint16(10, 1, Endian.little)
+      ..setUint32(12, 47, Endian.little)
+      ..setUint32(16, 31 + data.length, Endian.little);
+    return Uint8List.fromList([
+      ...local.buffer.asUint8List(),
+      ...data,
+      ...central.buffer.asUint8List(),
+      ...end.buffer.asUint8List(),
+    ]);
+  }
+
+  // The target is read while decoding, before a caller can check its size
+  test('zip link target is limited', () {
+    Uint8List link(int size, [int? declared]) => zip(List.filled(size, 0x62),
+        method: 0, size: declared ?? size, mode: 0xa1ff);
+    expect(ZipDecoder().decodeBytes(link(4096)).first.symbolicLink,
+        hasLength(4096));
+    for (final bytes in [link(70000), link(70000, 1), link(1, 70000)]) {
+      expect(() => ZipDecoder().decodeBytes(bytes),
+          throwsA(isA<ArchiveLimitException>()));
+    }
+  });
+
+  test('zip LZMA dictionary is limited', () {
+    const data = [
+      0,
+      52,
+      25,
+      73,
+      238,
+      141,
+      233,
+      79,
+      127,
+      53,
+      197,
+      163,
+      255,
+      255,
+      120,
+      164,
+      0,
+      0
+    ];
+    List<int> lzma(int dictionaryMb) => [
+          9,
+          4,
+          5,
+          0,
+          93,
+          0,
+          0,
+          dictionaryMb << 4 & 0xff,
+          dictionaryMb >> 4,
+          ...data
+        ];
+    Uint8List? read(int dictionaryMb, int size) => ZipDecoder()
+        .decodeBytes(zip(lzma(dictionaryMb), method: 14, size: size))
+        .first
+        .readBytes();
+    // The dictionary never holds more than the entry
+    expect(String.fromCharCodes(read(1024, 17)!), 'hello hello hello');
+    expect(() => read(1024, 300 << 20), throwsA(isA<ArchiveLimitException>()));
+  });
+
+  // Each header is within the limit, but the maps add up
+  test('tar sparse maps of several pax headers are limited', () {
+    final record = Uint8List(TarFile.maxMetadataSize);
+    const start = '${TarFile.maxMetadataSize} GNU.sparse.map=';
+    record.setAll(0, start.codeUnits);
+    for (var i = start.length; i < record.length; i++) {
+      record[i] = (i - start.length).isEven ? 0x31 : 0x2c;
+    }
+    record[record.length - 1] = 0x0a;
+    Uint8List tar(int headers) {
+      final output = OutputMemoryStream();
+      for (var i = 0; i < headers; i++) {
+        (TarFile()
+              ..filename = 'x'
+              ..typeFlag = TarFile.exHeader
+              ..fileSize = record.length
+              ..contentBytes = record)
+            .write(output);
+      }
+      (TarFile()..filename = 'a').write(output);
+      output.writeBytes(Uint8List(1024));
+      return output.getBytes();
+    }
+
+    TarDecoder().decodeBytes(tar(1));
+    expect(() => TarDecoder().decodeBytes(tar(2)),
+        throwsA(isA<ArchiveLimitException>()));
+  });
 }

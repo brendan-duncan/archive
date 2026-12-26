@@ -17,8 +17,8 @@ final _splitZip = RegExp(r'^(.+\.)z\d{2,}$', caseSensitive: false);
 ///   `ZipFileEncoder.create(partSize:)` write. The parts of a tar, compressed
 ///   or not, are found too.
 /// * `a.z01`, `a.z02` and so on, with `a.zip` as the last part, as WinZip, WinRAR
-///   and `zip -s` write. The zip says how many there are, so one that is
-///   missing after `.z01` is listed all the same.
+///   and `zip -s` write. The zip says how many there are, so the first one that
+///   is missing after `.z01` is listed all the same, and those after it are not.
 ///
 /// Read them with `InputFileStream.fromParts`.
 List<String> archivePartPaths(String path) {
@@ -48,10 +48,17 @@ List<String> archivePartPaths(String path) {
   String part(String z, int number) => '$prefix$z${'$number'.padLeft(2, '0')}';
   for (final z in ['z', 'Z']) {
     if (File(part(z, 1)).existsSync()) {
-      return [
-        for (var i = 1; i <= _lastDisk(last); i++) part(z, i),
-        last,
-      ];
+      // The count is a claim, up to 2^32 in a zip of a few hundred bytes, so
+      // the list ends at the first part that is not there
+      final count = _lastDisk(last);
+      final parts = <String>[];
+      for (var i = 1; i <= count; i++) {
+        parts.add(part(z, i));
+        if (!File(parts.last).existsSync()) {
+          break;
+        }
+      }
+      return parts..add(last);
     }
   }
   return [path];

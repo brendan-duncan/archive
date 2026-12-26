@@ -19,6 +19,7 @@ import '../../util/output_stream.dart';
 import '../../util/sha1.dart';
 import '../bzip2_decoder.dart';
 import '../lzma/lzma_decoder.dart';
+import '../xz/xz_stream_decoder.dart' show xzDefaultMaxDictionarySize;
 import '../xz_decoder.dart';
 import '../zlib_decoder.dart';
 import '../zstd_decoder.dart';
@@ -543,6 +544,14 @@ class ZipFile extends FileContent {
           (properties[2] << 8) |
           (properties[3] << 16) |
           (properties[4] << 24);
+      // The decoder holds no more than it decodes, so a small entry with a
+      // large dictionary is fine
+      if (dictionarySize > xzDefaultMaxDictionarySize &&
+          (uncompressedSize < 0 ||
+              uncompressedSize > xzDefaultMaxDictionarySize)) {
+        throw ArchiveLimitException('zip: LZMA dictionary of $filename is '
+            'larger than the $xzDefaultMaxDictionarySize bytes allowed');
+      }
       final decoder = LzmaDecoder()
         ..dictionaryLimit = dictionarySize < 4096 ? 4096 : dictionarySize
         ..reset(
@@ -921,6 +930,11 @@ class ZipFile extends FileContent {
   }
 
   void _checkMethod() {
+    // A zip64 size over 2^63 reads as negative, which would leave the entry
+    // without a limit and pass a caller's check of its size
+    if (uncompressedSize < 0) {
+      throw ArchiveException('zip: invalid size of $filename');
+    }
     if (unsupportedMethod != null) {
       throw ArchiveUnsupportedException(
           'zip: unsupported compression method $unsupportedMethod for '

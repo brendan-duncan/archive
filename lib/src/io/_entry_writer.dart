@@ -128,6 +128,10 @@ class EntryWriter {
 
 // Adds [size] to what has been written so far, refusing to go past [maxSize].
 int _addToTotal(int total, int size, int? maxSize) {
+  // A zip64 size over 2^63 reads as negative, and would make room for more
+  if (maxSize != null && size < 0) {
+    throw ArchiveLimitException('Invalid entry size: $size');
+  }
   total += size;
   if (maxSize != null && total > maxSize) {
     throw ArchiveLimitException(
@@ -176,6 +180,8 @@ String? _realPath(String filePath,
 String _entryPath(String outputPath, String name) => path.join(
     outputPath, path.normalize(name.replaceFirst(_absolutePrefix, '')));
 
+final _drivePrefix = RegExp(r'^[A-Za-z]:');
+
 final _absolutePrefix = RegExp(
     r'^(?:[/\\]{2}(?:\?[/\\][Uu][Nn][Cc]|[.?])[/\\])?(?:[A-Za-z]:|[/\\])*');
 
@@ -183,7 +189,15 @@ bool _isValidSymLink(String outputPath, String? realOut, ArchiveFile file,
     bool allowAbsolute, _OutputPaths paths) {
   final filePath = path.dirname(_entryPath(outputPath, file.name));
   final linkPath = linkTarget(file);
-  if (path.isAbsolute(linkPath)) {
+  // The system ends the target at a NUL, so what is checked here would not be
+  // what the link gets
+  if (linkPath.contains('\u0000')) {
+    return false;
+  }
+  // `C:a` starts at the current directory of drive C, wherever the link is,
+  // though path does not count it as absolute
+  if (path.isAbsolute(linkPath) ||
+      (Platform.isWindows && _drivePrefix.hasMatch(linkPath))) {
     // Don't allow decoding of files outside of the output path.
     return allowAbsolute;
   }
@@ -399,6 +413,10 @@ String? _prepareArchiveFilePath(
     bool allowAbsoluteSymlinks,
     _OutputPaths paths,
     Map<String, ArchiveFile> delayed) {
+  // The system ends a path at a NUL, so `a.exe\0.jpg` would be written as a.exe
+  if (archiveFile.name.contains('\u0000')) {
+    return null;
+  }
   final filePath = _entryPath(outputPath, archiveFile.name);
 
   if (!paths.isEntryWithin(filePath) ||

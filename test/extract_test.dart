@@ -255,6 +255,30 @@ void main() {
       });
     });
 
+    // The system ends a path at a NUL: this link would point at `..`
+    test('with a NUL in the target are not made', () async {
+      final archive = Archive()
+        ..add(text('a', 'a'))
+        ..add(ArchiveFile.symlink('l', '..\u0000x'))
+        ..add(ArchiveFile.symlink('m', 'a'));
+      final zip = p.join(dir.path, 'a.zip');
+      File(zip).writeAsBytesSync(ZipEncoder().encodeBytes(archive));
+      await extractFileToDisk(zip, out, verify: true);
+      expect(FileSystemEntity.typeSync(p.join(out, 'l'), followLinks: false),
+          FileSystemEntityType.notFound);
+      expect(FileSystemEntity.isLinkSync(p.join(out, 'm')), isTrue);
+    });
+
+    test('to a drive relative path are not made', () {
+      for (final target in ['C:a', 'c:../a', 'C:']) {
+        extractArchiveToDiskSync(
+            Archive()..add(ArchiveFile.symlink('l', target)), out);
+        expect(FileSystemEntity.typeSync(p.join(out, 'l'), followLinks: false),
+            FileSystemEntityType.notFound,
+            reason: target);
+      }
+    }, testOn: 'windows');
+
     test('to other links are still made', () {
       final archive = Archive()
         ..add(text('a.txt', 'a'))
@@ -278,6 +302,14 @@ void main() {
       extractArchiveToDiskSync(archive, out);
       expect(File(p.join(out, 'dir', 'b')).readAsStringSync(), 'a');
     });
+  });
+
+  test('a name with a NUL is not written cut short', () {
+    final archive = Archive()
+      ..add(text('a.exe\u0000.jpg', 'a'))
+      ..add(text('b', 'b'));
+    extractArchiveToDiskSync(archive, out);
+    expect(Directory(out).listSync().map((f) => p.basename(f.path)), ['b']);
   });
 
   group('output path spelled differently from the disk', () {

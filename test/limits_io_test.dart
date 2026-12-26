@@ -48,5 +48,37 @@ void main() {
               maxSize: 1999),
           throwsA(isA<ArchiveLimitException>()));
     });
+
+    // A zip64 size over 2^63 reads as negative, and lowered the total
+    test('a negative size makes no room', () async {
+      final zip = ZipEncoder().encodeBytes(archive);
+      final view = ByteData.sublistView(zip);
+      var at = 0;
+      while (view.getUint32(at, Endian.little) != 0x02014b50) {
+        at++;
+      }
+      final extraAt = at + 46 + view.getUint16(at + 28, Endian.little);
+      view.setUint32(at + 24, 0xffffffff, Endian.little);
+      view.setUint16(
+          at + 30, view.getUint16(at + 30, Endian.little) + 12, Endian.little);
+      final end = zip.length - 22;
+      view.setUint32(end + 12, view.getUint32(end + 12, Endian.little) + 12,
+          Endian.little);
+      final path = p.join(dir.path, 'in.zip');
+      File(path).writeAsBytesSync([
+        ...zip.sublist(0, extraAt),
+        1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0xc0, //
+        ...zip.sublist(extraAt),
+      ]);
+
+      final entry =
+          ZipDecoder().decodeBytes(File(path).readAsBytesSync()).first;
+      expect(entry.size, isNegative);
+      expect(entry.readBytes(), isEmpty);
+      await expectLater(
+          extractFileToDisk(path, p.join(dir.path, 'out'), maxSize: 10),
+          throwsA(isA<ArchiveLimitException>()));
+      expect(File(p.join(dir.path, 'out', 'b')).existsSync(), isFalse);
+    });
   });
 }

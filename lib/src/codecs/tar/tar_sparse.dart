@@ -26,8 +26,17 @@ class TarSparse {
   var _comment = false;
   var _scanned = 0;
 
+  /// The most regions a map of [TarFile.maxMetadataSize] can hold, at 4 bytes
+  /// each. That bounds one header, but the maps of several pax headers before
+  /// one entry add up.
+  static const _maxRegions = TarFile.maxMetadataSize ~/ 4;
+
   void add(int offset, int length) {
     if (length != 0) {
+      if (regions.length >= _maxRegions) {
+        throw ArchiveLimitException(
+            'Tar sparse map has more than the $_maxRegions regions allowed');
+      }
       regions.add((offset, length));
     }
   }

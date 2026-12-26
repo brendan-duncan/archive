@@ -1,3 +1,19 @@
+# 4.8.2
+
+* Security fix: `extractFileToDisk`, `extractArchiveToDisk` and `extractArchiveToDiskSync` could create a symbolic link
+  that points outside the output directory, from a target such as `C:a` on Windows or one with a NUL byte. Such links
+  are now skipped, and so is an entry with a NUL in its name, which was written under a name cut short there
+  (GHSA-ggrp-vvvf-hpp2).
+* Security fix: a zip entry with a negative zip64 size got around `maxSize`. It now throws `ArchiveLimitException` if
+  `maxSize` is set, and is treated as a damaged entry otherwise (GHSA-25q2-7xv7-4447).
+* Security fix: a small archive could use a lot of memory or time (GHSA-25q2-7xv7-4447). These now throw
+  `ArchiveLimitException`:
+  * a symbolic link in a zip with a target over 64 KB, which `ZipDecoder` read before its size could be checked;
+  * a tar entry with more than 262,144 sparse regions, which could add up over several pax headers;
+  * an LZMA zip entry over 256 MB with a dictionary over 256 MB.
+* `archivePartPaths` ends the list of a `.z01`, `.z02`, ..., `.zip` archive at the first part that is missing, rather
+  than trusting the number of parts the zip gives (GHSA-25q2-7xv7-4447).
+
 # 4.8.1
 
 * Security fix: `extractFileToDisk`, `extractArchiveToDisk` and `extractArchiveToDiskSync` could create a symbolic link

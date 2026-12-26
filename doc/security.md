@@ -101,8 +101,10 @@ directory or a long list of tar headers is read in full by `decodeBytes` and
 
 - skip entries whose normalized path is outside the output directory
   (`../`, absolute paths);
-- skip symbolic links whose target is absolute or resolves outside the
-  output directory;
+- skip symbolic links whose target is absolute, starts with a Windows drive
+  (`C:a`), or resolves outside the output directory;
+- skip entries with a NUL in the name or link target, where the system would
+  cut it short;
 - create links only after all files are written, and refuse a link whose
   path or target runs through another link, so an entry cannot be written
   through a link the archive made;
