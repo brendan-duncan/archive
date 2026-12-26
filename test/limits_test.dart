@@ -171,6 +171,34 @@ void main() {
     }
   });
 
+  // Entries can all use the same data, so each being small isn't enough
+  test('zip link targets are limited together', () {
+    Uint8List links(int count, [int? declared]) {
+      const size = 65536;
+      final one = zip(List.filled(size, 0x62),
+          method: 0, size: declared ?? size, mode: 0xa1ff);
+      final end = one.length - 22;
+      final central = one.sublist(end - 47, end);
+      final bytes = BytesBuilder()..add(one.sublist(0, end - 47));
+      for (var i = 0; i < count; i++) {
+        bytes.add(central);
+      }
+      final view = ByteData.sublistView(one, end)
+        ..setUint16(8, count, Endian.little)
+        ..setUint16(10, count, Endian.little)
+        ..setUint32(12, 47 * count, Endian.little);
+      bytes.add(Uint8List.sublistView(view));
+      return bytes.takeBytes();
+    }
+
+    expect(ZipDecoder().decodeBytes(links(256)).first.symbolicLink,
+        hasLength(65536));
+    for (final bytes in [links(257), links(257, 1)]) {
+      expect(() => ZipDecoder().decodeBytes(bytes),
+          throwsA(isA<ArchiveLimitException>()));
+    }
+  });
+
   test('zip LZMA dictionary is limited', () {
     const data = [
       0,
