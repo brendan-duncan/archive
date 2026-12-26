@@ -192,6 +192,69 @@ void main() {
       }
     });
 
+    // GHSA-rmvx-pwjw-2c8j: d is an empty directory when the link in it is
+    // recorded, and then becomes a link itself.
+    group('in a directory replaced by a link', () {
+      late Directory neighbour;
+      setUp(() =>
+          neighbour = Directory(p.join(dir.path, 'neighbour'))..createSync());
+
+      Future<void> extract(List<ArchiveFile> entries) async {
+        final archive = Archive();
+        entries.forEach(archive.add);
+        final tar = p.join(dir.path, 'test.tar');
+        File(tar).writeAsBytesSync(TarEncoder().encodeBytes(archive));
+        await extractFileToDisk(tar, out, verify: true, throwOnError: true);
+        final synced = p.join(dir.path, 'sync', 'out');
+        Directory(p.join(dir.path, 'sync', 'neighbour'))
+            .createSync(recursive: true);
+        extractArchiveToDiskSync(archive, synced);
+        expect(neighbour.listSync(followLinks: false), isEmpty);
+        expect(
+            Directory(p.join(dir.path, 'sync', 'neighbour'))
+                .listSync(followLinks: false),
+            isEmpty);
+      }
+
+      test('are not made outside the output', () async {
+        await extract([
+          ArchiveFile.directory('z'),
+          text('payload.txt', 'dummy'),
+          ArchiveFile.symlink('d/planted.txt', '../out/payload.txt'),
+          ArchiveFile.symlink('d', 'm/n/o/../../neighbour'),
+          ArchiveFile.symlink('m/n/o', '../../z'),
+        ]);
+      });
+
+      // Windows drops `..` from a target before following the links in it, so
+      // it takes a link that leads outside once x moves it. With D and d the
+      // names differ, but are the same on Windows and macOS.
+      for (final name in ['d', 'D']) {
+        test('are not made outside through a moved link, $name', () async {
+          await extract([
+            ArchiveFile.directory('s/t'),
+            text('payload.txt', 'dummy'),
+            ArchiveFile.symlink('$name/planted.txt', '../out/payload.txt'),
+            ArchiveFile.symlink('d', 'r/p/w/x/q/neighbour'),
+            ArchiveFile.symlink('r/p/w/x/q', '../../..'),
+            ArchiveFile.symlink('r/p/w/x', '../../../s/t'),
+          ]);
+        });
+      }
+
+      test('are not made elsewhere inside, pointing outside', () async {
+        // From k/l/d the target is k/neighbour, from s it is beside out.
+        await extract([
+          ArchiveFile.directory('s/t'),
+          ArchiveFile.symlink('k/l/d/leak', '../../neighbour'),
+          ArchiveFile.symlink('k/l/d', '../../r/p/x/q/s'),
+          ArchiveFile.symlink('r/p/x/q', '../..'),
+          ArchiveFile.symlink('r/p/x', '../../s/t'),
+        ]);
+        expect(FileSystemEntity.isLinkSync(p.join(out, 's', 'leak')), isFalse);
+      });
+    });
+
     test('to other links are still made', () {
       final archive = Archive()
         ..add(text('a.txt', 'a'))

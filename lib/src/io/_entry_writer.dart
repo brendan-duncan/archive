@@ -54,6 +54,9 @@ class EntryWriter {
   late final _OutputPaths _paths;
   final _delayed = <String, ArchiveFile>{};
 
+  /// The real directory of each link in [_delayed] when it was recorded.
+  final _delayedDirs = <String, String?>{};
+
   EntryWriter(this.outputPath,
       {this.bufferSize,
       this.maxSize,
@@ -81,6 +84,7 @@ class EntryWriter {
       if (!_delayLink(_delayed, filePath, file, _paths)) {
         return null;
       }
+      _delayedDirs[filePath] = _realPath(path.dirname(filePath));
       return filePath;
     }
     final isFile = file.isFile && !file.isSymbolicLink;
@@ -116,9 +120,10 @@ class EntryWriter {
   ///
   /// A link whose target resolves on disk outside [outputPath] is removed.
   /// Each is checked once all are made, since a link made later can sit in
-  /// the path of one made earlier.
+  /// the path of one made earlier. A link whose directory has since become a
+  /// link itself is not made, as it would land somewhere else.
   void finish() => _createDelayedLinksSync(
-      _delayed, outputPath, _realOut, allowAbsoluteSymlinks);
+      _delayed, _delayedDirs, outputPath, _realOut, allowAbsoluteSymlinks);
 }
 
 // Adds [size] to what has been written so far, refusing to go past [maxSize].
@@ -225,10 +230,21 @@ bool _delayLink(Map<String, ArchiveFile> delayed, String filePath,
   return true;
 }
 
-void _createDelayedLinksSync(Map<String, ArchiveFile> delayed,
-    String outputPath, String? realOut, bool allowAbsoluteSymlinks) {
+void _createDelayedLinksSync(
+    Map<String, ArchiveFile> delayed,
+    Map<String, String?> delayedDirs,
+    String outputPath,
+    String? realOut,
+    bool allowAbsoluteSymlinks) {
   final created = <MapEntry<String, ArchiveFile>>[];
   for (final entry in delayed.entries.toList().reversed) {
+    // An empty directory can be replaced by a link after a link in it was
+    // recorded. Being inside the output is not enough: the target was checked
+    // from the directory recorded, and may lead outside from another one
+    final dir = _realPath(path.dirname(entry.key));
+    if (dir == null || dir != delayedDirs[entry.key]) {
+      continue;
+    }
     if (FileSystemEntity.typeSync(entry.key, followLinks: false) ==
         FileSystemEntityType.notFound) {
       Link(entry.key).createSync(_linkText(entry.value), recursive: true);

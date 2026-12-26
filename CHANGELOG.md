@@ -1,3 +1,9 @@
+# 4.8.1
+
+* Security fix: `extractFileToDisk`, `extractArchiveToDisk` and `extractArchiveToDiskSync` could create a symbolic link
+  outside the output directory, or one inside it that points outside, from a crafted archive that replaces the directory
+  of a link with another link (GHSA-rmvx-pwjw-2c8j). Versions 4.6.0 to 4.8.0 are affected. Reported by @saulvh.
+
 # 4.8.0
 
 * *BREAKING CHANGE*: Reading a zip entry with an unsupported compression method, such as PPMd, throws the new
