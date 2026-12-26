@@ -1,3 +1,8 @@
+# 4.8.3
+
+* Security fix: a small zip with many symbolic links that share their data could use a lot of memory or time. It now
+  throws `ArchiveLimitException` if the targets of all the links add up to over 16 MB.
+
 # 4.8.2
 
 * Security fix: `extractFileToDisk`, `extractArchiveToDisk` and `extractArchiveToDiskSync` could create a symbolic link
