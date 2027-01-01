@@ -31,7 +31,9 @@ class Archive extends IterableBase<ArchiveFile> {
   }
 
   void modifyAtIndex(int index, ArchiveFile file) {
+    _fileMap.remove(_files[index].name);
     _files[index] = file; // Modify the underlying list
+    _fileMap[file.name] = index;
   }
 
   /// Alias for [add] for backwards compatibility.
