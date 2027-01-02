@@ -70,6 +70,23 @@ void main() {
       expect(archive.length, 0);
     });
 
+    test('modify file at index', () {
+      final archive = Archive();
+      archive.addFile(ArchiveFile.string('a.txt', 'a'));
+      archive.addFile(ArchiveFile.string('c.txt', 'c'));
+
+      archive.modifyAtIndex(0, ArchiveFile.string('b.txt', 'b'));
+      expect(archive.find('b.txt'), same(archive[0]));
+      expect(archive.find('a.txt'), isNull);
+
+      // A file with the old name is a new entry, not a replacement of b.txt
+      archive.addFile(ArchiveFile.string('a.txt', 'new a'));
+      expect(archive.map((f) => f.name), ['b.txt', 'c.txt', 'a.txt']);
+
+      archive.removeFile(archive[0]);
+      expect(archive.map((f) => f.name), ['c.txt', 'a.txt']);
+    });
+
     test('symlink defaults', () {
       final link = ArchiveFile.symlink('link', 'target.txt');
       // 0777 permissions, stored uncompressed, target path as content:
