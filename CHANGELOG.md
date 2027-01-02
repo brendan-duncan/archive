@@ -1,3 +1,12 @@
+# 4.8.4
+
+* `TarFileEncoder.addDirectory`, `tarDirectory` and `createArchiveFromDirectory` on Windows separate the names of
+  entries with `/` instead of `\`, as `ZipFileEncoder` does. A tar made on Windows extracted elsewhere to files with
+  `\` in their names instead of to subdirectories (#136, #451). Code on Windows that looks up an entry of
+  `createArchiveFromDirectory` by a name with `\` has to use `/` now.
+* `Archive.modifyAtIndex` updates the lookup by name. After replacing a file with one of another name, `find` did not
+  return the new file and still returned it under the old name, and adding a file with the old name replaced it (#453).
+
 # 4.8.3
 
 * Security fix: a small zip with many symbolic links that share their data could use a lot of memory or time. It now
