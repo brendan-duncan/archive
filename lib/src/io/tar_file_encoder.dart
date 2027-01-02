@@ -159,11 +159,13 @@ class TarFileEncoder {
       }
       if (file is Directory) {
         var filename = path.relative(file.path, from: dir.path);
+        filename = path.posix.joinAll(path.split(filename));
         filename = includeDirName ? '$dirName/$filename' : filename;
         await _addDirectoryEntry(file, filename);
       } else if (file is File) {
         final dirName = path.basename(dir.path);
-        final relPath = path.relative(file.path, from: dir.path);
+        var relPath = path.relative(file.path, from: dir.path);
+        relPath = path.posix.joinAll(path.split(relPath));
         await addFile(file, includeDirName ? '$dirName/$relPath' : relPath);
       }
     }

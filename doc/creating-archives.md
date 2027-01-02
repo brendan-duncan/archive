@@ -235,10 +235,6 @@ files for use with either encoder. Contents are read when encoded, but every
 file is opened up front, so for very large directories prefer
 `ZipFileEncoder` or `TarFileEncoder`, which open one file at a time.
 
-`TarFileEncoder` and `createArchiveFromDirectory` take entry names from
-the file system as-is, so on Windows they contain `\`. Prefer `ZipEncoder`
-there, or build the `Archive` yourself with `/` separators.
-
 ## Symbolic links
 
 `TarEncoder` and `ZipEncoder` both write `ArchiveFile.symlink` entries. A zip
